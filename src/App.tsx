@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import {
+  ExternalLink,
+  Lightbulb,
+  Pause,
+  Play,
+  Power,
+  Radio,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import {
   DEFAULT_APPS,
   THEMES,
@@ -9,8 +20,9 @@ import { useFlixState } from './hooks/useFlixState';
 import type {
   AddonRow,
   CatalogTitle,
-  LiveChannel,
   NavTab,
+  RadioStation,
+  SmartDevice,
   TvApp,
   WallpaperMedia,
   WeatherReport,
@@ -21,6 +33,11 @@ import { AppsDock } from './components/AppsDock';
 import { Billboard } from './components/Billboard';
 import { PosterRow } from './components/PosterRow';
 import { LiveTvView } from './components/LiveTvView';
+import { SaimoVodView } from './components/SaimoVodView';
+import { RadioView } from './components/RadioView';
+import { SportsView } from './components/SportsView';
+import { NewsView } from './components/NewsView';
+import { SmartHomeView } from './components/SmartHomeView';
 import { AllAppsView } from './components/AllAppsView';
 import { TitleDetailModal } from './components/TitleDetailModal';
 import { SearchModal } from './components/SearchModal';
@@ -35,7 +52,6 @@ export default function App() {
   const {
     state,
     activeProfile,
-    allLiveChannels,
     updateSetting,
     setWeatherPlace,
     toggleFavouriteApp,
@@ -46,13 +62,15 @@ export default function App() {
     removeContinueWatching,
     hideTitle,
     unhideAllTitles,
-    markChannelWatched,
     hideChannel,
     unhideAllChannels,
     setCustomPlaylist,
     selectProfile,
     updateProfileAvatar,
     setNuvioAccount,
+    togglePinnedSmartDevice,
+    toggleFavoriteRadio,
+    setFavoriteTeam,
     exportBackupJson,
     importBackupJson,
     resetAll,
@@ -62,6 +80,7 @@ export default function App() {
   const theme = THEMES[settings.theme] || THEMES.cinema;
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [vodProvider, setVodProvider] = useState<'saimo' | 'cinemeta'>('saimo');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(
     state.favouriteIds[0] || DEFAULT_APPS[0].id
   );
@@ -73,9 +92,25 @@ export default function App() {
   const [catalogMap, setCatalogMap] = useState<Record<string, CatalogTitle[]>>({});
   const [catalogLoading, setCatalogLoading] = useState<Record<string, boolean>>({});
 
+  // Smart Home state
+  const [smartDevices, setSmartDevices] = useState<SmartDevice[]>([]);
+  const [smartBusyId, setSmartBusyId] = useState<string | null>(null);
+
+  // Background Radio Player state
+  const [radioStation, setRadioStation] = useState<RadioStation | null>(null);
+  const [radioPlaying, setRadioPlaying] = useState(false);
+  const [radioMuted, setRadioMuted] = useState(false);
+  const [radioUseProxy, setRadioUseProxy] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // GitHub Auto-Update banner state
+  const [availableUpdate, setAvailableUpdate] = useState<{
+    tag: string;
+    releaseUrl: string;
+  } | null>(null);
+
   // Backdrop & Trailer preview states
   const [focusedTitle, setFocusedTitle] = useState<CatalogTitle | null>(null);
-  const [focusedChannel, setFocusedChannel] = useState<LiveChannel | null>(null);
   const [trailerYtId, setTrailerYtId] = useState<string | null>(null);
   const trailerTimerRef = useRef<number | null>(null);
   const trailerCacheRef = useRef<Map<string, string | null>>(new Map());
@@ -98,6 +133,147 @@ export default function App() {
       setActiveTab('home');
     }
   }, [settings.typeTabs, settings.liveTv, activeTab]);
+
+  // Background check for GitHub releases
+  useEffect(() => {
+    let active = true;
+    fetch('/api/update/check')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (
+          active &&
+          data?.updateAvailable &&
+          data?.latest?.tag &&
+          typeof data?.latest?.releaseUrl === 'string' &&
+          data.latest.releaseUrl.startsWith('https://github.com/')
+        ) {
+          setAvailableUpdate({
+            tag: data.latest.tag,
+            releaseUrl: data.latest.releaseUrl,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Smart Home devices loader
+  const refreshSmartDevices = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tuya/devices');
+      const data = await res.json();
+      if (Array.isArray(data?.devices)) {
+        setSmartDevices(data.devices);
+      }
+    } catch {
+      // Ignore if Tuya not connected yet
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSmartDevices();
+  }, [refreshSmartDevices]);
+
+  const handleToggleSmartDevice = useCallback(
+    async (device: SmartDevice) => {
+      setSmartBusyId(device.id);
+      const nextOn = !device.isOn;
+      setSmartDevices((prev) =>
+        prev.map((d) => (d.id === device.id ? { ...d, isOn: nextOn } : d))
+      );
+      try {
+        await fetch(`/api/tuya/devices/${encodeURIComponent(device.id)}/commands`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            commands: [{ code: device.switchCode || 'switch_1', value: nextOn }],
+          }),
+        });
+      } finally {
+        setSmartBusyId(null);
+      }
+    },
+    []
+  );
+
+  const handleSetSmartBrightness = useCallback(
+    async (device: SmartDevice, percent: number) => {
+      const clamped = Math.max(1, Math.min(100, Math.round(percent)));
+      const value = Math.round((clamped / 100) * 1000);
+      setSmartDevices((prev) =>
+        prev.map((d) => (d.id === device.id ? { ...d, brightness: clamped } : d))
+      );
+      await fetch(`/api/tuya/devices/${encodeURIComponent(device.id)}/commands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          commands: [{ code: 'bright_value_v2', value }],
+        }),
+      }).catch(() => {});
+    },
+    []
+  );
+
+  const handleBulkSmartPower = useCallback(
+    async (power: boolean, categories?: string[]) => {
+      await fetch('/api/tuya/devices/bulk-power', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ power, categories }),
+      }).catch(() => {});
+      await refreshSmartDevices();
+    },
+    [refreshSmartDevices]
+  );
+
+  // Background Radio Audio Controller
+  const handlePlayStation = useCallback(
+    (station: RadioStation) => {
+      if (radioStation?.id === station.id) {
+        const audio = audioRef.current;
+        if (!audio) return;
+        if (radioPlaying) {
+          audio.pause();
+          setRadioPlaying(false);
+        } else {
+          audio.play().then(() => setRadioPlaying(true)).catch(() => {});
+        }
+        return;
+      }
+      setRadioUseProxy(false);
+      setRadioStation(station);
+      setRadioPlaying(true);
+    },
+    [radioStation, radioPlaying]
+  );
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = radioMuted;
+  }, [radioMuted]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !radioStation) return;
+    const src = radioUseProxy
+      ? `/api/stream?url=${encodeURIComponent(radioStation.streamUrl)}`
+      : radioStation.streamUrl;
+    audio.src = src;
+    audio.load();
+    audio
+      .play()
+      .then(() => setRadioPlaying(true))
+      .catch(() => {
+        if (!radioUseProxy) {
+          setRadioUseProxy(true);
+        } else {
+          setRadioPlaying(false);
+        }
+      });
+  }, [radioStation, radioUseProxy]);
 
   // 1. Fetch Weather from Open-Meteo proxy
   useEffect(() => {
@@ -240,8 +416,7 @@ export default function App() {
     if (
       !settings.trailers ||
       !focusedTitle ||
-      activeTab === 'apps' ||
-      activeTab === 'tv' ||
+      activeTab !== 'home' ||
       detailTitle ||
       settingsOpen ||
       searchOpen ||
@@ -320,7 +495,7 @@ export default function App() {
     };
   }, [settings.idle, detailTitle, settingsOpen, searchOpen, quickModal]);
 
-  // 6. Global TV / Keyboard Shortcuts
+  // 6. Global TV / Keyboard Shortcuts (1-9)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isIdleScenery) {
@@ -357,6 +532,14 @@ export default function App() {
       } else if (e.key === '4' && settings.liveTv) {
         setActiveTab('tv');
       } else if (e.key === '5') {
+        setActiveTab('radio');
+      } else if (e.key === '6') {
+        setActiveTab('sports');
+      } else if (e.key === '7') {
+        setActiveTab('news');
+      } else if (e.key === '8') {
+        setActiveTab('smart');
+      } else if (e.key === '9') {
         setActiveTab('apps');
       }
     };
@@ -381,6 +564,11 @@ export default function App() {
       .filter((a): a is TvApp => Boolean(a));
     return pinned.length > 0 ? pinned : DEFAULT_APPS.slice(0, 5);
   }, [state.favouriteIds]);
+
+  const pinnedSmartDevices = useMemo(() => {
+    const pinSet = new Set(state.pinnedSmartDeviceIds);
+    return smartDevices.filter((d) => pinSet.has(d.id));
+  }, [smartDevices, state.pinnedSmartDeviceIds]);
 
   const hiddenSet = useMemo(() => new Set(state.hiddenTitleIds), [state.hiddenTitleIds]);
 
@@ -447,6 +635,10 @@ export default function App() {
       setSearchOpen(true);
       return;
     }
+    if (app.id === 'spotify') {
+      setActiveTab('radio');
+      return;
+    }
     setLaunchBannerApp(app);
   }, []);
 
@@ -471,18 +663,27 @@ export default function App() {
 
   const activeWallpaper = wallpapers[wallIdx] || null;
   const activeBackdropUrl =
-    activeTab === 'tv'
-      ? focusedChannel?.previewImage || null
-      : settings.backdrop && focusedTitle
+    settings.backdrop && focusedTitle && activeTab === 'home'
       ? focusedTitle.backdrop || focusedTitle.poster
       : null;
 
   const isBackdropActive =
-    (activeTab === 'tv' && Boolean(focusedChannel)) ||
-    (settings.backdrop && Boolean(focusedTitle) && activeTab !== 'apps');
+    settings.backdrop && Boolean(focusedTitle) && activeTab === 'home';
 
   return (
     <div className="relative h-screen w-screen overflow-hidden flex flex-col text-white select-none">
+      {/* Hidden persistent audio element for background Radio playback */}
+      <audio
+        ref={audioRef}
+        onError={() => {
+          if (radioStation && !radioUseProxy) {
+            setRadioUseProxy(true);
+          } else {
+            setRadioPlaying(false);
+          }
+        }}
+      />
+
       {/* Live Background: Bing Photo / Aerial Video / Backdrop Preview / YouTube Trailer */}
       <BackgroundStage
         wallpaper={activeWallpaper}
@@ -518,20 +719,91 @@ export default function App() {
           weather={weather}
         />
 
-        {/* Tab Content */}
+        {/* GitHub Auto-Update Notice Banner (only shown if a newer release is detected) */}
+        {availableUpdate && (
+          <div className="mx-7 lg:mx-11 mb-2 px-4 py-2 rounded-2xl bg-sky-500/20 border border-sky-400/35 backdrop-blur-md flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
+              <span className="text-white font-medium truncate">
+                Nova atualização disponível no GitHub: <strong>{availableUpdate.tag}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={availableUpdate.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#080C12] font-semibold hover:bg-white/90"
+              >
+                Ver release
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <button
+                type="button"
+                onClick={() => openSettingsAt('about')}
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-medium"
+              >
+                Atualizar
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailableUpdate(null)}
+                className="p-1 rounded-full hover:bg-white/15 text-white/70 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* LIVE TV (KPlayer Split-Screen + Saimo 408+ Channels + EPG XMLTV) */}
         {activeTab === 'tv' && (
           <LiveTvView
-            channels={allLiveChannels}
-            recentIds={state.recentChannelIds}
             hiddenIds={state.hiddenChannelIds}
             theme={theme}
-            onFocusChannel={setFocusedChannel}
-            onWatchChannel={(ch) => markChannelWatched(ch.id)}
             onHideChannel={hideChannel}
-            onOpenPlaylistSettings={() => openSettingsAt('tv')}
           />
         )}
 
+        {/* RADIO ONLINE */}
+        {activeTab === 'radio' && (
+          <RadioView
+            theme={theme}
+            currentStation={radioStation}
+            isPlaying={radioPlaying}
+            favoriteIds={state.favoriteRadioIds}
+            onPlayStation={handlePlayStation}
+            onToggleFavorite={toggleFavoriteRadio}
+          />
+        )}
+
+        {/* SPORTS / FOOTBALL LIVE SCOREBOARD */}
+        {activeTab === 'sports' && (
+          <SportsView
+            theme={theme}
+            favoriteTeam={state.favoriteTeam}
+            onSetFavoriteTeam={setFavoriteTeam}
+          />
+        )}
+
+        {/* NEWS RSS */}
+        {activeTab === 'news' && <NewsView theme={theme} />}
+
+        {/* SMART HOME (TUYA / SMART LIFE QR + LAN) */}
+        {activeTab === 'smart' && (
+          <SmartHomeView
+            theme={theme}
+            devices={smartDevices}
+            pinnedDeviceIds={state.pinnedSmartDeviceIds}
+            onRefreshDevices={refreshSmartDevices}
+            onToggleDevice={handleToggleSmartDevice}
+            onSetBrightness={handleSetSmartBrightness}
+            onTogglePin={togglePinnedSmartDevice}
+            onBulkPower={handleBulkSmartPower}
+          />
+        )}
+
+        {/* ALL APPS */}
         {activeTab === 'apps' && (
           <AllAppsView
             apps={DEFAULT_APPS}
@@ -543,51 +815,175 @@ export default function App() {
           />
         )}
 
-        {(activeTab === 'home' || activeTab === 'movies' || activeTab === 'shows') && (
-          <main className="flex-1 overflow-y-auto no-scrollbar pb-16">
-            {/* Home Dock & Optional All Apps Row */}
-            {activeTab === 'home' && (
-              <div onMouseEnter={() => setFocusedTitle(null)}>
-                <AppsDock
-                  apps={favouriteApps}
-                  settings={settings}
-                  theme={theme}
-                  selectedAppId={selectedAppId}
-                  onSelectApp={setSelectedAppId}
-                  onLaunchApp={handleLaunchApp}
-                  onMoveFavourite={moveFavouriteApp}
-                  onUnpinFavourite={toggleFavouriteApp}
-                  onOpenAllApps={() => setActiveTab('apps')}
-                  onOpenInputs={() => setQuickModal('inputs')}
-                  onOpenNetwork={() => setQuickModal('network')}
-                  onOpenFlixSettings={() => openSettingsAt('home')}
-                  onOpenSystemInfo={() => setQuickModal('system')}
-                />
-
-                {settings.allAppsRow && (
-                  <section className="px-7 lg:px-11 pt-3 pb-1">
-                    <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase mb-2 px-1">
-                      All apps
-                    </p>
-                    <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-2">
-                      {DEFAULT_APPS.map((app) => (
-                        <button
-                          key={app.id}
-                          type="button"
-                          onClick={() => handleLaunchApp(app)}
-                          className="shrink-0 px-3.5 py-2 rounded-xl bg-white/8 hover:bg-white/18 border border-white/10 text-xs font-medium text-white transition"
-                        >
-                          {app.name}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
+        {/* MOVIES & SHOWS: Dual Saimo VOD (Dub/Leg) + Cinemeta/Stremio Switcher */}
+        {(activeTab === 'movies' || activeTab === 'shows') && (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="px-7 lg:px-11 pt-2 pb-1 flex items-center justify-between gap-3 shrink-0">
+              <div className="inline-flex items-center p-1 rounded-full bg-white/10 border border-white/12 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setVodProvider('saimo')}
+                  className={`px-3.5 py-1 rounded-full text-xs font-semibold transition ${
+                    vodProvider === 'saimo'
+                      ? 'bg-white text-[#080C12]'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  Catálogo Saimo (Dub/Leg)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVodProvider('cinemeta')}
+                  className={`px-3.5 py-1 rounded-full text-xs font-semibold transition ${
+                    vodProvider === 'cinemeta'
+                      ? 'bg-white text-[#080C12]'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  Cinemeta & Addons
+                </button>
               </div>
+            </div>
+
+            {vodProvider === 'saimo' ? (
+              <SaimoVodView
+                mode={activeTab === 'movies' ? 'filmes' : 'series'}
+                theme={theme}
+              />
+            ) : (
+              <main className="flex-1 overflow-y-auto no-scrollbar pb-20">
+                {settings.suggestions && continueWatchingList.length > 0 && (
+                  <PosterRow
+                    title="Continue watching"
+                    titles={continueWatchingList}
+                    variant="continue"
+                    settings={settings}
+                    theme={theme}
+                    onSelectTitle={setDetailTitle}
+                    onPlayTitle={handlePlayTitle}
+                    onFocusTitle={setFocusedTitle}
+                    onHideTitle={hideTitle}
+                    onRemoveContinue={removeContinueWatching}
+                  />
+                )}
+                {settings.suggestions &&
+                  visibleRowsForTab.map((row) => {
+                    const key = rowKey(row);
+                    return (
+                      <PosterRow
+                        key={key}
+                        title={row.title}
+                        subtitle={
+                          settings.genre !== 'all' && row.supportsGenre
+                            ? `${row.addonName} · ${settings.genre}`
+                            : row.addonName !== 'Cinemeta'
+                            ? row.addonName
+                            : undefined
+                        }
+                        titles={getFilteredTitles(row)}
+                        loading={Boolean(catalogLoading[key])}
+                        variant="standard"
+                        settings={settings}
+                        theme={theme}
+                        onSelectTitle={setDetailTitle}
+                        onPlayTitle={handlePlayTitle}
+                        onFocusTitle={setFocusedTitle}
+                        onHideTitle={hideTitle}
+                      />
+                    );
+                  })}
+              </main>
             )}
+          </div>
+        )}
+
+        {/* HOME SCREEN */}
+        {activeTab === 'home' && (
+          <main className="flex-1 overflow-y-auto no-scrollbar pb-20">
+            <div onMouseEnter={() => setFocusedTitle(null)}>
+              <AppsDock
+                apps={favouriteApps}
+                settings={settings}
+                theme={theme}
+                selectedAppId={selectedAppId}
+                onSelectApp={setSelectedAppId}
+                onLaunchApp={handleLaunchApp}
+                onMoveFavourite={moveFavouriteApp}
+                onUnpinFavourite={toggleFavouriteApp}
+                onOpenAllApps={() => setActiveTab('apps')}
+                onOpenInputs={() => setQuickModal('inputs')}
+                onOpenNetwork={() => setQuickModal('network')}
+                onOpenFlixSettings={() => openSettingsAt('home')}
+                onOpenSystemInfo={() => setQuickModal('system')}
+              />
+
+              {/* Pinned Smart Home Quick Controls on Home */}
+              {pinnedSmartDevices.length > 0 && (
+                <section className="px-7 lg:px-11 pt-2 pb-1">
+                  <div className="flex items-center justify-between mb-2 px-1">
+                    <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase flex items-center gap-1.5">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-300" />
+                      Casa Inteligente
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('smart')}
+                      className="text-[11px] text-sky-300 hover:underline"
+                    >
+                      Escolher botões
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    {pinnedSmartDevices.map((dev) => (
+                      <button
+                        key={dev.id}
+                        type="button"
+                        disabled={smartBusyId === dev.id}
+                        onClick={() => handleToggleSmartDevice(dev)}
+                        className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border text-xs font-semibold transition ${
+                          dev.isOn
+                            ? 'bg-amber-400/20 border-amber-300/45 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.2)]'
+                            : 'bg-white/8 hover:bg-white/15 border-white/12 text-white/80'
+                        }`}
+                      >
+                        <Power
+                          className={`w-3.5 h-3.5 ${
+                            dev.isOn ? 'text-amber-300' : 'text-white/50'
+                          }`}
+                        />
+                        <span>{dev.name}</span>
+                        <span className="text-[10px] opacity-70">
+                          {dev.isOn ? 'Ligado' : 'Desligado'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {settings.allAppsRow && (
+                <section className="px-7 lg:px-11 pt-3 pb-1">
+                  <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase mb-2 px-1">
+                    All apps
+                  </p>
+                  <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-2">
+                    {DEFAULT_APPS.map((app) => (
+                      <button
+                        key={app.id}
+                        type="button"
+                        onClick={() => handleLaunchApp(app)}
+                        className="shrink-0 px-3.5 py-2 rounded-xl bg-white/8 hover:bg-white/18 border border-white/10 text-xs font-medium text-white transition"
+                      >
+                        {app.name}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
 
             {/* Featured Carousel (Billboard) on Home */}
-            {activeTab === 'home' && settings.suggestions && settings.billboard && (
+            {settings.suggestions && settings.billboard && (
               <Billboard
                 titles={billboardTitles}
                 theme={theme}
@@ -597,7 +993,7 @@ export default function App() {
               />
             )}
 
-            {/* Continue Watching Row (expanding widescreen focused card) */}
+            {/* Continue Watching Row */}
             {settings.suggestions && continueWatchingList.length > 0 && (
               <PosterRow
                 title="Continue watching"
@@ -668,6 +1064,60 @@ export default function App() {
           </main>
         )}
       </div>
+
+      {/* Persistent Floating Radio Mini-Player */}
+      {radioStation && !isIdleScenery && (
+        <div
+          className="fixed bottom-4 right-5 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 backdrop-blur-xl shadow-2xl max-w-sm"
+          style={{ backgroundColor: 'rgba(12, 18, 28, 0.92)' }}
+        >
+          <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0 overflow-hidden">
+            {radioStation.favicon ? (
+              <img src={radioStation.favicon} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <Radio className="w-4 h-4 text-sky-300" />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('radio')}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="text-xs font-semibold text-white truncate">{radioStation.name}</p>
+            <p className="text-[10px] text-sky-300">
+              {radioPlaying ? 'Tocando ao vivo' : 'Pausado'}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePlayStation(radioStation)}
+            className="w-8 h-8 rounded-full bg-white text-[#080C12] flex items-center justify-center hover:bg-white/90 shrink-0"
+            title={radioPlaying ? 'Pausar' : 'Tocar'}
+          >
+            {radioPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRadioMuted((m) => !m)}
+            className="p-1.5 rounded-full hover:bg-white/12 text-white/75 hover:text-white shrink-0"
+            title={radioMuted ? 'Ativar som' : 'Mudo'}
+          >
+            {radioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              audioRef.current?.pause();
+              setRadioPlaying(false);
+              setRadioStation(null);
+            }}
+            className="p-1.5 rounded-full hover:bg-white/12 text-white/60 hover:text-white shrink-0"
+            title="Fechar rádio"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* App Launch Floating Card (safe inside iframe without window.open) */}
       {launchBannerApp && (

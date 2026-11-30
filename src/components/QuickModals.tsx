@@ -233,12 +233,12 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
             </div>
             <div className="space-y-2 text-xs">
               {[
-                ['1 – 5', 'Switch tabs (Home, Movies, Shows, TV, Apps)'],
-                ['/', 'Open live Cinemeta & app search'],
-                ['S', 'Open Flix Launcher Settings'],
-                ['F', 'Enter full-screen Scenery Mode'],
-                ['Right-click', 'Open context options on apps, posters, or TV channels'],
-                ['Esc', 'Close modals, drawer, or exit Scenery Mode'],
+                ['1 – 9', 'Alternar abas (Início, Filmes, Séries, TV, Rádio, Esportes, Notícias, Smart, Apps)'],
+                ['/', 'Busca global de títulos e apps'],
+                ['S', 'Abrir Configurações do Flix Launcher'],
+                ['F', 'Entrar no Modo Paisagem (Descanso de tela)'],
+                ['Botão direito', 'Opções extras em apps, pôsteres ou canais'],
+                ['Esc', 'Fechar janelas ou sair do Modo Paisagem'],
               ].map(([key, desc]) => (
                 <div
                   key={key}
@@ -253,7 +253,7 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
             </div>
             <div className="mt-4 flex items-center gap-2 text-[11px] text-white/50">
               <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-              <span>Adapted from HatriGt/flix-launcher (Android TV) for the web.</span>
+              <span>Flix Launcher v0.0.1 · Integrado com recursos KPlayer TV e auto-update GitHub.</span>
             </div>
           </div>
         )}

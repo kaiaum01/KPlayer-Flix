@@ -9,7 +9,16 @@ export type DimLevel = 'low' | 'medium' | 'high';
 export type IdleTimer = 'off' | '30' | '60' | '120' | '300';
 export type TopTenMode = 'mine' | 'world' | 'off';
 export type UnitsOption = 'c' | 'f';
-export type NavTab = 'home' | 'movies' | 'shows' | 'tv' | 'apps';
+export type NavTab =
+  | 'home'
+  | 'movies'
+  | 'shows'
+  | 'tv'
+  | 'radio'
+  | 'sports'
+  | 'news'
+  | 'smart'
+  | 'apps';
 
 export interface ThemeTokens {
   id: ThemeId;
@@ -187,4 +196,96 @@ export interface UserProfile {
   name: string;
   avatar: string;
   email?: string;
+}
+
+export interface SaimoChannelSource {
+  url: string;
+  quality?: string;
+  label?: string;
+  referer?: string;
+  userAgent?: string;
+}
+
+export interface SaimoChannelItem {
+  id: string;
+  number: number;
+  name: string;
+  category: string;
+  logo: string | null;
+  sources: SaimoChannelSource[];
+  tvgId?: string;
+  userList?: string;
+}
+
+export interface EpgNowNext {
+  now: { title: string; desc: string; start: number; stop: number } | null;
+  next: { title: string; desc: string; start: number; stop: number } | null;
+  loaded: boolean;
+}
+
+export interface SaimoVodItem {
+  id: string;
+  type: 'movie' | 'series';
+  title: string;
+  letter: string;
+  year: string | null;
+  poster: string | null;
+  shard?: number;
+  episodeCount?: number;
+  sources?: { dub: string[]; leg: string[] };
+}
+
+export interface SaimoEpisode {
+  season: number;
+  episode: number;
+  dub: string[];
+  leg: string[];
+}
+
+export interface RadioStation {
+  id: string;
+  name: string;
+  streamUrl: string;
+  favicon: string | null;
+  country: string;
+  tags: string[];
+  bitrate: number;
+  votes: number;
+}
+
+export interface FootballMatch {
+  id: string;
+  leagueSlug: string;
+  leagueName: string;
+  region: 'br' | 'eu';
+  date: string;
+  state: 'in' | 'pre' | 'post' | string;
+  statusText: string;
+  venue: string | null;
+  home: { name: string; shortName: string; logo: string | null; score: string };
+  away: { name: string; shortName: string; logo: string | null; score: string };
+}
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  summary: string;
+  link: string;
+  image: string | null;
+  pubDate: string;
+  source: string;
+}
+
+export interface SmartDevice {
+  id: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  online: boolean;
+  icon: string | null;
+  isOn: boolean;
+  switchCode: string;
+  brightness?: number;
+  source: 'qr' | 'openapi' | 'lan';
+  ip?: string;
 }

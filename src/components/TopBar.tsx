@@ -175,18 +175,22 @@ export const TopBar: React.FC<TopBarProps> = ({
     { id: 'home', label: 'Home' },
     ...(settings.typeTabs
       ? [
-          { id: 'movies' as NavTab, label: 'Movies' },
-          { id: 'shows' as NavTab, label: 'Shows' },
+          { id: 'movies' as NavTab, label: 'Filmes' },
+          { id: 'shows' as NavTab, label: 'Séries' },
         ]
       : []),
     ...(settings.liveTv ? [{ id: 'tv' as NavTab, label: 'TV' }] : []),
+    { id: 'radio', label: 'Rádio' },
+    { id: 'sports', label: 'Esportes' },
+    { id: 'news', label: 'Notícias' },
+    { id: 'smart', label: 'Smart' },
     { id: 'apps', label: 'Apps' },
   ];
 
   const compactHeader = activeTab !== 'home';
 
   return (
-    <header className="relative z-30 flex items-center justify-between px-7 lg:px-11 pt-4 pb-2 shrink-0">
+    <header className="relative z-30 flex items-center justify-between gap-3 px-6 lg:px-10 pt-4 pb-2 shrink-0">
       {/* Left: Clock + Greeting + Date + Sun Arc (shown cleanly on Home, compact on sub-tabs) */}
       <div
         className={`flex items-center gap-4 min-w-0 transition-opacity duration-300 ${
@@ -242,7 +246,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Center: Floating Glass Navigation Pill */}
       <nav
         aria-label="Primary sections"
-        className="flex items-center gap-1 px-1.5 py-1 backdrop-blur-md transition-all duration-300"
+        className="flex items-center gap-0.5 px-1.5 py-1 backdrop-blur-md transition-all duration-300 max-w-full overflow-x-auto no-scrollbar"
         style={{
           backgroundColor: 'rgba(0, 0, 0, 0.38)',
           border: `1px solid ${theme.panelBorder}`,
@@ -264,7 +268,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenSearch}
           title="Search titles & apps (/)"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] transition"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] transition shrink-0"
         >
           <Search className="w-4 h-4" />
         </button>
@@ -277,7 +281,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className={`h-8 px-4 rounded-full text-[13px] font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] ${
+              className={`h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] shrink-0 ${
                 isActive
                   ? 'bg-white text-[#080C12] shadow-sm font-semibold'
                   : 'text-white/85 hover:text-white hover:bg-white/15'
@@ -290,7 +294,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </nav>
 
       {/* Right: Weather Chip + Scenery Quick Trigger */}
-      <div className="flex items-center gap-2.5 justify-end relative">
+      <div className="flex items-center gap-2.5 justify-end relative shrink-0">
         {settings.weather && weather ? (
           <div
             className="relative"
@@ -323,17 +327,17 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             </button>
 
-            {/* Expandable 3-day Forecast Card */}
+            {/* Expandable Forecast Card (up to 7 days) */}
             {forecastOpen && settings.forecast && (
               <div
-                className="absolute right-0 mt-2 w-72 p-4 rounded-2xl backdrop-blur-xl shadow-2xl z-50 border border-white/15"
-                style={{ backgroundColor: 'rgba(12, 18, 26, 0.92)' }}
+                className="absolute right-0 mt-2 w-80 p-4 rounded-2xl backdrop-blur-xl shadow-2xl z-50 border border-white/15"
+                style={{ backgroundColor: 'rgba(12, 18, 26, 0.94)' }}
               >
                 <div className="flex items-center justify-between mb-3">
                   <div>
                     <p className="text-sm font-semibold text-white">{weather.place}</p>
                     <p className="text-xs text-white/65">
-                      Feels like {formatTemp(weather.feelsLike, settings.units)} · {weather.condition}
+                      Sensação {formatTemp(weather.feelsLike, settings.units)} · {weather.condition}
                     </p>
                   </div>
                   <button
@@ -344,14 +348,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                     }}
                     className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/90 transition"
                   >
-                    Change city
+                    Trocar cidade
                   </button>
                 </div>
 
                 <div className="flex items-center gap-4 text-[11px] text-white/70 pb-3 mb-3 border-b border-white/10">
                   <span className="flex items-center gap-1">
                     <Droplets className="w-3.5 h-3.5 text-sky-300" />
-                    {weather.humidity}% humidity
+                    {weather.humidity}% umidade
                   </span>
                   <span className="flex items-center gap-1">
                     <Wind className="w-3.5 h-3.5 text-sky-200" />
@@ -359,14 +363,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {weather.days.map((d) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {weather.days.slice(0, 6).map((d) => (
                     <div
                       key={d.name}
                       className="flex flex-col items-center py-2 px-1.5 rounded-xl bg-white/5"
                     >
-                      <span className="text-[11px] font-medium text-white/75">{d.name}</span>
-                      <span className="text-lg my-1">{d.icon}</span>
+                      <span className="text-[11px] font-medium text-white/75 capitalize">{d.name}</span>
+                      <span className="text-lg my-0.5">{d.icon}</span>
                       <div className="text-xs font-medium text-white tabular-nums">
                         {formatTemp(d.high, settings.units)}{' '}
                         <span className="text-white/50">{formatTemp(d.low, settings.units)}</span>

@@ -19,6 +19,9 @@ import {
   MapPin,
   Check,
   Loader2,
+  GitBranch,
+  ExternalLink,
+  CloudDownload,
 } from 'lucide-react';
 import { GENRES, THEMES, WALLPAPER_CATEGORIES } from '../data/defaults';
 import type {
@@ -204,9 +207,48 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // GitHub Auto-Update state
+  const [updateRepo, setUpdateRepo] = useState('HatriGt/flix-launcher');
+  const [currentTag, setCurrentTag] = useState('v0.0.1');
+  const [selfUpdateEnabled, setSelfUpdateEnabled] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateApplying, setUpdateApplying] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<{
+    updateAvailable: boolean;
+    checkedAt: string;
+    latest: {
+      version: string;
+      tag: string;
+      name: string;
+      notes: string;
+      publishedAt: string | null;
+      releaseUrl: string;
+      source: string;
+    } | null;
+    error?: string;
+  } | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
+
+  useEffect(() => {
+    if (section !== 'about') return;
+    let cancelled = false;
+    fetch('/api/update/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (data.repo) setUpdateRepo(data.repo);
+        if (data.tag) setCurrentTag(data.tag);
+        setSelfUpdateEnabled(Boolean(data.selfUpdateEnabled));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [section]);
 
   useEffect(() => {
     const q = cityQuery.trim();
@@ -290,39 +332,64 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     const url = playlistInput.trim();
     if (!url) {
       onSetCustomPlaylist('', []);
-      setM3uStatus('Restored built-in sample Live TV channels.');
+      setM3uStatus('Lista personalizada removida. Usando canais Saimo integrados.');
       return;
     }
     setM3uBusy(true);
     setM3uStatus(null);
     try {
-      const res = await fetch(`/api/iptv/m3u?url=${encodeURIComponent(url)}`);
+      const res = await fetch('/api/iptv/user/url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Lista M3U', url }),
+      });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Failed to load M3U');
-      const raw: any[] = data.channels || [];
-      if (raw.length === 0) throw new Error('No channels found in playlist');
-      const mapped: LiveChannel[] = raw.map((c, idx) => ({
-        id: c.id || `m3u-${idx}`,
-        number: c.number || 100 + idx,
-        name: c.name,
-        shortCode: c.name.slice(0, 2).toUpperCase(),
-        group: c.group || 'IPTV',
-        accentColor: '#3B82F6',
-        nowTitle: c.nowTitle || 'Live Broadcast',
-        nextTitle: c.nextTitle || 'Up Next',
-        startOffsetMin: 20,
-        durationMin: 60,
-        description: c.description || 'Streaming live via M3U playlist.',
-        previewImage: '/flix-assets/wall_v_city.webp',
-        streamUrl: c.streamUrl,
-        logo: c.logo,
-      }));
-      onSetCustomPlaylist(url, mapped);
-      setM3uStatus(`Loaded ${mapped.length} channels from your M3U playlist.`);
+      if (!res.ok) throw new Error(data?.error || 'Falha ao carregar lista M3U');
+      onSetCustomPlaylist(url, []);
+      setM3uStatus(`Importados ${data.count} canais para a aba TV ao Vivo!`);
     } catch (err: any) {
-      setM3uStatus(err?.message || 'Could not load playlist');
+      setM3uStatus(err?.message || 'Não foi possível carregar a lista M3U');
     } finally {
       setM3uBusy(false);
+    }
+  };
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    setUpdateFeedback(null);
+    try {
+      const qs = updateRepo.trim() ? `?repo=${encodeURIComponent(updateRepo.trim())}` : '';
+      const res = await fetch(`/api/update/check${qs}`);
+      const data = await res.json();
+      if (data.currentTag) setCurrentTag(data.currentTag);
+      setUpdateInfo({
+        updateAvailable: Boolean(data.updateAvailable),
+        checkedAt: data.checkedAt || new Date().toISOString(),
+        latest: data.latest || null,
+        error: data.error,
+      });
+    } catch {
+      setUpdateFeedback('Erro de conexão ao consultar o GitHub.');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    setUpdateApplying(true);
+    setUpdateFeedback(null);
+    try {
+      const res = await fetch('/api/update/apply', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setUpdateFeedback(data?.error || 'Não foi possível aplicar a atualização.');
+      } else {
+        setUpdateFeedback(`Atualizado com sucesso para v${data.newVersion}! Reinicie o servidor para aplicar.`);
+      }
+    } catch {
+      setUpdateFeedback('Falha de rede ao solicitar atualização local.');
+    } finally {
+      setUpdateApplying(false);
     }
   };
 
@@ -1050,14 +1117,111 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {/* ABOUT & BACKUP */}
             {section === 'about' && (
               <div className="space-y-4">
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center gap-3.5">
-                  <img src="/flix-assets/ic_launcher.png" alt="Flix Launcher" className="w-12 h-12 rounded-2xl" />
-                  <div>
-                    <h3 className="text-base font-semibold text-white">Flix Launcher</h3>
-                    <p className="text-xs text-white/60">
-                      v1.0.19 · Web Port of HatriGt/flix-launcher · Zero ads, zero tracking
-                    </p>
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3.5">
+                  <div className="flex items-center gap-3.5">
+                    <img src="/flix-assets/ic_launcher.png" alt="Flix Launcher" className="w-12 h-12 rounded-2xl" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-semibold text-white">Flix Launcher</h3>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px] font-semibold border border-sky-400/25">
+                          {currentTag}
+                        </span>
+                      </div>
+                      <p className="text-xs text-white/60 mt-0.5">
+                        Release {currentTag} · KPlayer TV + Flix Web · Zero anúncios
+                      </p>
+                    </div>
                   </div>
+                </div>
+
+                {/* GitHub Auto-Update Card */}
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="w-4 h-4 text-sky-400" />
+                      <p className="text-sm font-semibold text-white">Atualização Automática (GitHub)</p>
+                    </div>
+                    <span className="text-[10px] text-white/50 font-mono">{currentTag}</span>
+                  </div>
+                  <p className="text-[11px] text-white/55">
+                    Consulta GitHub Releases e o manifesto <code className="text-white/80">updates/latest.json</code> automaticamente.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={updateRepo}
+                      onChange={(e) => setUpdateRepo(e.target.value)}
+                      placeholder="usuario/repositorio"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-sky-400 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCheckUpdates}
+                      disabled={updateChecking}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 disabled:opacity-60 shrink-0"
+                    >
+                      {updateChecking ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
+                      Verificar
+                    </button>
+                  </div>
+
+                  {updateInfo && (
+                    <div className="p-3 rounded-xl bg-black/35 border border-white/10 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-semibold ${
+                            updateInfo.updateAvailable ? 'text-amber-300' : 'text-emerald-300'
+                          }`}
+                        >
+                          {updateInfo.updateAvailable
+                            ? `Nova versão disponível: ${updateInfo.latest?.tag}`
+                            : `Você está na versão mais recente (${currentTag})`}
+                        </span>
+                        {updateInfo.latest?.releaseUrl && (
+                          <a
+                            href={updateInfo.latest.releaseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-sky-300 hover:underline shrink-0"
+                          >
+                            Ver no GitHub
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                      {updateInfo.latest?.notes && (
+                        <p className="text-[11px] text-white/65 line-clamp-3 whitespace-pre-line">
+                          {updateInfo.latest.notes}
+                        </p>
+                      )}
+                      {updateInfo.error && (
+                        <p className="text-[11px] text-rose-300">{updateInfo.error}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {selfUpdateEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleApplyUpdate}
+                      disabled={updateApplying}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-semibold transition disabled:opacity-50"
+                    >
+                      {updateApplying ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CloudDownload className="w-3.5 h-3.5" />
+                      )}
+                      Sincronizar & Compilar do GitHub
+                    </button>
+                  )}
+                  {updateFeedback && (
+                    <p className="text-[11px] text-sky-300">{updateFeedback}</p>
+                  )}
                 </div>
 
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
@@ -1098,11 +1262,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
 
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2 text-xs text-white/70">
-                  <p className="font-semibold text-white">Live Data Sources</p>
-                  <p>• Cinemeta & Stremio Addon Protocol for films, shows, artwork & trailers</p>
-                  <p>• Aerial Views public lists for Apple TV & Fire TV aerial videos</p>
-                  <p>• Bing Wallpaper Archive for daily landscape & city photography</p>
-                  <p>• Open-Meteo for live weather, 3-day forecast & sunrise/sunset arc</p>
+                  <p className="font-semibold text-white">Fontes de Dados Integradas</p>
+                  <p>• Saimo Live TV & VOD (IPTV 408+ canais, Filmes/Séries Dub/Leg, EPG XMLTV)</p>
+                  <p>• Cinemeta & Stremio Addon Protocol para catálogos e trailers</p>
+                  <p>• Tuya / Smart Life QR Code & LAN UDP para Casa Inteligente</p>
+                  <p>• Radio-Browser, ESPN Soccer API, RSS G1/GE/BBC & Open-Meteo 7 dias</p>
                 </div>
 
                 <button

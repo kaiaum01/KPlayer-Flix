@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "tag": "v0.0.1",
+  "name": "Flix Launcher + KPlayer TV v0.0.1",
+  "publishedAt": "2026-11-30T00:00:00Z",
+  "notes": "Release inicial v0.0.1: Launcher cinematográfico Flix com TV ao Vivo Saimo (IPTV + EPG XMLTV), catálogo VOD Filmes/Séries (Dub/Leg), Casa Inteligente Tuya/Smart Life via QR Code, Rádio Online, Placar de Futebol ao Vivo, Notícias RSS, Clima 7 dias e sistema de atualização automática pelo GitHub.",
+  "minNodeVersion": "20.0.0"
+}

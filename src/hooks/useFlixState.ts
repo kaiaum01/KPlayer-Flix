@@ -30,6 +30,9 @@ export interface PersistedFlixState {
   activeProfileId: string;
   nuvioSignedIn: boolean;
   nuvioEmail: string;
+  pinnedSmartDeviceIds: string[];
+  favoriteRadioIds: string[];
+  favoriteTeam: string;
 }
 
 const INITIAL_PERSISTED: PersistedFlixState = {
@@ -46,6 +49,9 @@ const INITIAL_PERSISTED: PersistedFlixState = {
   activeProfileId: DEFAULT_PROFILES[0].id,
   nuvioSignedIn: true,
   nuvioEmail: 'livingroom@nuvio.tv',
+  pinnedSmartDeviceIds: [],
+  favoriteRadioIds: [],
+  favoriteTeam: '',
 };
 
 function loadState(): PersistedFlixState {
@@ -220,7 +226,7 @@ export function useFlixState() {
     return JSON.stringify(
       {
         app: 'Flix Launcher',
-        version: '1.0.19',
+        version: '0.0.1',
         exportedAt: new Date().toISOString(),
         data: safeBackup,
       },
@@ -245,6 +251,30 @@ export function useFlixState() {
     } catch {
       return { ok: false, error: 'Could not read backup JSON.' };
     }
+  }, []);
+
+  const togglePinnedSmartDevice = useCallback((deviceId: string) => {
+    setState((prev) => {
+      const exists = prev.pinnedSmartDeviceIds.includes(deviceId);
+      const pinnedSmartDeviceIds = exists
+        ? prev.pinnedSmartDeviceIds.filter((id) => id !== deviceId)
+        : [...prev.pinnedSmartDeviceIds, deviceId];
+      return { ...prev, pinnedSmartDeviceIds };
+    });
+  }, []);
+
+  const toggleFavoriteRadio = useCallback((stationId: string) => {
+    setState((prev) => {
+      const exists = prev.favoriteRadioIds.includes(stationId);
+      const favoriteRadioIds = exists
+        ? prev.favoriteRadioIds.filter((id) => id !== stationId)
+        : [...prev.favoriteRadioIds, stationId];
+      return { ...prev, favoriteRadioIds };
+    });
+  }, []);
+
+  const setFavoriteTeam = useCallback((team: string) => {
+    setState((prev) => ({ ...prev, favoriteTeam: team.trim() }));
   }, []);
 
   const resetAll = useCallback(() => {
@@ -278,6 +308,9 @@ export function useFlixState() {
     selectProfile,
     updateProfileAvatar,
     setNuvioAccount,
+    togglePinnedSmartDevice,
+    toggleFavoriteRadio,
+    setFavoriteTeam,
     exportBackupJson,
     importBackupJson,
     resetAll,

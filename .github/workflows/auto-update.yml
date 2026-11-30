@@ -1,0 +1,71 @@
+name: CI & Auto-Update Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Lint & Build
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Auto-sync updates/latest.json with package.json on main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = pkg.version || "0.0.1";
+            const tag = `v${version}`;
+            let current = {};
+            try { current = JSON.parse(fs.readFileSync("updates/latest.json", "utf8")); } catch {}
+            if (current.version !== version) {
+              const updated = {
+                ...current,
+                version,
+                tag,
+                name: `Flix Launcher ${tag}`,
+                publishedAt: new Date().toISOString(),
+                releaseUrl: `https://github.com/${process.env.REPO}/releases/tag/${tag}`,
+                minNodeVersion: "20.0.0"
+              };
+              fs.mkdirSync("updates", { recursive: true });
+              fs.writeFileSync("updates/latest.json", JSON.stringify(updated, null, 2) + "\n");
+            }
+          '
+          if ! git diff --quiet updates/latest.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add updates/latest.json
+            git commit -m "chore(update): sync updates/latest.json [skip ci]"
+            git push origin main
+          fi
