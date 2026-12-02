@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import dgram from 'dgram';
+import fs from 'fs';
+import path from 'path';
 import QRCode from 'qrcode';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SESSION_FILE = path.resolve(__dirname, '..', '.tuya-session.json');
 
 export interface TuyaDevice {
   id: string;
@@ -25,6 +32,7 @@ interface QrSession {
   expiresAt: number;
   terminalId: string;
   userCode: string;
+  appSchema: string;
 }
 
 const CLIENT_ID = 'HA_3y9q4ak7g4ephrvke';
@@ -54,9 +62,40 @@ const CATEGORY_LABELS: Record<string, string> = {
   sp: 'Câmera',
 };
 
-let qrSession: QrSession | null = null;
-let pendingQrToken: { token: string; userCode: string; terminalId: string; createdAt: number } | null = null;
+let qrSession: QrSession | null = loadSavedSession();
+let pendingQrToken: {
+  token: string;
+  userCode: string;
+  appSchema: string;
+  terminalId: string;
+  createdAt: number;
+} | null = null;
 const lanDevices = new Map<string, TuyaDevice>();
+
+function loadSavedSession(): QrSession | null {
+  try {
+    if (!fs.existsSync(SESSION_FILE)) return null;
+    const raw = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    if (raw && typeof raw.accessToken === 'string' && typeof raw.endpoint === 'string') {
+      return raw as QrSession;
+    }
+  } catch {
+    // Ignore corrupted session file
+  }
+  return null;
+}
+
+function saveSession(session: QrSession | null): void {
+  try {
+    if (!session) {
+      if (fs.existsSync(SESSION_FILE)) fs.unlinkSync(SESSION_FILE);
+      return;
+    }
+    fs.writeFileSync(SESSION_FILE, JSON.stringify(session, null, 2), { mode: 0o600 });
+  } catch {
+    // Ignore read-only filesystem errors
+  }
+}
 
 function md5Hex(s: string): string {
   return crypto.createHash('md5').update(s).digest('hex');
@@ -118,8 +157,26 @@ function normalizeDevice(raw: any, source: 'qr' | 'openapi'): TuyaDevice {
   };
 }
 
-// --- Smart Life QR Code OAuth (Official Home Assistant / iotbing flow) ---
-async function qrRequest(
+// --- Smart Life / Tuya Smart QR Code OAuth (Official tuya-device-sharing-sdk / iotbing flow) ---
+async function qrLoginFetch(pathWithQuery: string): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(`${QR_BASE_HOST}${pathWithQuery}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'FlixLauncher-KPlayer/0.0.1',
+      },
+      signal: controller.signal,
+    });
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function qrSignedRequest(
   host: string,
   method: string,
   pathWithQuery: string,
@@ -172,52 +229,89 @@ async function qrRequest(
   }
 }
 
-export async function startSmartLifeQr(userCode = ''): Promise<{
+export async function startSmartLifeQr(
+  userCode = '',
+  appSchema: 'smartlife' | 'tuyaSmart' = 'smartlife'
+): Promise<{
   token: string;
   qrUrl: string;
   qrDataUrl: string;
   userCode: string;
+  appSchema: string;
 }> {
   const cleanCode = userCode.trim();
+  if (!cleanCode) {
+    throw new Error(
+      'Informe o Código de Usuário (User Code) do app Smart Life ou Tuya Smart: Perfil → Configurações → Conta e Segurança → Código de Usuário.'
+    );
+  }
+
   const terminalId = crypto.randomUUID();
-  const q = new URLSearchParams({
-    clientid: CLIENT_ID,
-    schema: 'smartlife',
-    ...(cleanCode ? { usercode: cleanCode } : {}),
-  });
+  const schemasToTry = ['haauthorize', appSchema === 'tuyaSmart' ? 'tuyaSmart' : 'smartlife'];
+  let token = '';
+  let lastMsg = '';
 
-  const data = await qrRequest(
-    QR_BASE_HOST,
-    'POST',
-    `/v1.0/m/life/home-assistant/qrcode/tokens?${q.toString()}`
-  );
+  for (const schema of schemasToTry) {
+    const q = new URLSearchParams({
+      clientid: CLIENT_ID,
+      usercode: cleanCode,
+      schema,
+    });
+    const data = await qrLoginFetch(`/v1.0/m/life/home-assistant/qrcode/tokens?${q.toString()}`).catch(
+      () => null
+    );
+    if (data?.success && data?.result?.qrcode) {
+      token = String(data.result.qrcode);
+      break;
+    }
+    if (data?.msg) lastMsg = String(data.msg);
+  }
 
-  const token: string = data?.result?.qrcode || '';
   if (!token) {
     throw new Error(
-      data?.msg ||
-        'Não foi possível gerar o QR Code no servidor Smart Life. Informe o User Code do app Smart Life (Perfil → Configurações → Conta e Segurança).'
+      lastMsg ||
+        'Não foi possível gerar o QR Code no servidor Tuya/Smart Life. Verifique o Código de Usuário (User Code) e tente novamente.'
     );
   }
 
   const qrUrl = `tuyaSmart--qrLogin?token=${token}`;
   const qrDataUrl = await QRCode.toDataURL(qrUrl, {
-    width: 240,
+    width: 260,
     margin: 2,
     color: { dark: '#0B1018', light: '#FFFFFF' },
   });
 
-  pendingQrToken = { token, userCode: cleanCode, terminalId, createdAt: Date.now() };
-  return { token, qrUrl, qrDataUrl, userCode: cleanCode };
+  pendingQrToken = {
+    token,
+    userCode: cleanCode,
+    appSchema,
+    terminalId,
+    createdAt: Date.now(),
+  };
+
+  return { token, qrUrl, qrDataUrl, userCode: cleanCode, appSchema };
 }
 
 export async function pollSmartLifeQr(tokenInput?: string): Promise<{
   authenticated: boolean;
   pending: boolean;
+  expired?: boolean;
   message?: string;
 }> {
   const token = tokenInput || pendingQrToken?.token;
-  if (!token) return { authenticated: false, pending: false, message: 'Sessão QR expirada' };
+  if (!token) {
+    return { authenticated: false, pending: false, expired: true, message: 'Sessão QR expirada' };
+  }
+
+  if (pendingQrToken && Date.now() - pendingQrToken.createdAt > 150_000) {
+    pendingQrToken = null;
+    return {
+      authenticated: false,
+      pending: false,
+      expired: true,
+      message: 'QR Code expirado. Clique em Gerar QR Code novamente.',
+    };
+  }
 
   const userCode = pendingQrToken?.userCode || '';
   const q = new URLSearchParams({
@@ -225,9 +319,7 @@ export async function pollSmartLifeQr(tokenInput?: string): Promise<{
     ...(userCode ? { usercode: userCode } : {}),
   });
 
-  const data = await qrRequest(
-    QR_BASE_HOST,
-    'POST',
+  const data = await qrLoginFetch(
     `/v1.0/m/life/home-assistant/qrcode/tokens/${encodeURIComponent(token)}?${q.toString()}`
   );
 
@@ -239,19 +331,26 @@ export async function pollSmartLifeQr(tokenInput?: string): Promise<{
       uid: r.uid || '',
       endpoint: r.endpoint || REGION_HOSTS.us.api,
       expiresAt: Date.now() + (Number(r.expire_time || 7200) - 120) * 1000,
-      terminalId: pendingQrToken?.terminalId || crypto.randomUUID(),
+      terminalId: r.terminal_id || pendingQrToken?.terminalId || crypto.randomUUID(),
       userCode,
+      appSchema: pendingQrToken?.appSchema || 'smartlife',
     };
+    saveSession(qrSession);
     pendingQrToken = null;
     return { authenticated: true, pending: false };
   }
 
-  return { authenticated: false, pending: true, message: data?.msg || 'Aguardando confirmação no app Smart Life' };
+  return {
+    authenticated: false,
+    pending: true,
+    message: data?.msg || 'Aguardando leitura e confirmação no app Smart Life / Tuya Smart...',
+  };
 }
 
 export function logoutSmartLifeQr(): void {
   qrSession = null;
   pendingQrToken = null;
+  saveSession(null);
 }
 
 async function ensureQrAccessToken(): Promise<QrSession | null> {
@@ -260,7 +359,7 @@ async function ensureQrAccessToken(): Promise<QrSession | null> {
   if (!qrSession.refreshToken) return qrSession;
 
   try {
-    const data = await qrRequest(
+    const data = await qrSignedRequest(
       qrSession.endpoint,
       'GET',
       `/v1.0/m/token/${encodeURIComponent(qrSession.refreshToken)}`
@@ -270,6 +369,7 @@ async function ensureQrAccessToken(): Promise<QrSession | null> {
       qrSession.refreshToken = data.result.refresh_token || qrSession.refreshToken;
       qrSession.expiresAt =
         Date.now() + (Number(data.result.expire_time || 7200) - 120) * 1000;
+      saveSession(qrSession);
     }
   } catch {
     // Keep existing session until next refresh
@@ -277,7 +377,7 @@ async function ensureQrAccessToken(): Promise<QrSession | null> {
   return qrSession;
 }
 
-// --- Optional Tuya Cloud OpenAPI (if env vars configured) ---
+// --- Optional Tuya Cloud OpenAPI fallback (only if env vars configured) ---
 let openApiToken: { token: string; expiresAt: number } | null = null;
 
 function hasOpenApiEnv(): boolean {
@@ -411,6 +511,7 @@ export function getTuyaStatus() {
     region: (process.env.TUYA_REGION || 'us').toLowerCase(),
     lanCount: lanDevices.size,
     uid: qrSession?.uid || process.env.TUYA_UID || null,
+    appSchema: qrSession?.appSchema || 'smartlife',
   };
 }
 
@@ -418,11 +519,11 @@ export async function listTuyaDevices(): Promise<TuyaDevice[]> {
   const results: TuyaDevice[] = [];
   const seen = new Set<string>();
 
-  // 1. Smart Life QR Session
+  // 1. Smart Life / Tuya Smart QR Session
   const session = await ensureQrAccessToken();
   if (session) {
     try {
-      const homesRes = await qrRequest(
+      const homesRes = await qrSignedRequest(
         session.endpoint,
         'GET',
         '/v1.0/m/life/users/homes',
@@ -433,7 +534,7 @@ export async function listTuyaDevices(): Promise<TuyaDevice[]> {
       for (const home of homes) {
         const homeId = home.ownerId || home.homeId;
         if (!homeId) continue;
-        const devRes = await qrRequest(
+        const devRes = await qrSignedRequest(
           session.endpoint,
           'GET',
           `/v1.0/m/life/ha/home/devices?homeId=${encodeURIComponent(String(homeId))}`,
@@ -488,7 +589,7 @@ export async function listTuyaDevices(): Promise<TuyaDevice[]> {
 export async function getDeviceSpec(deviceId: string): Promise<any> {
   const session = await ensureQrAccessToken();
   if (session) {
-    return qrRequest(
+    return qrSignedRequest(
       session.endpoint,
       'GET',
       `/v1.0/m/life/devices/${encodeURIComponent(deviceId)}/specification`,
@@ -508,7 +609,7 @@ export async function sendDeviceCommands(
 ): Promise<{ ok: boolean; result?: unknown; error?: string }> {
   const session = await ensureQrAccessToken();
   if (session) {
-    const res = await qrRequest(
+    const res = await qrSignedRequest(
       session.endpoint,
       'POST',
       `/v1.0/m/thing/${encodeURIComponent(deviceId)}/shadow/properties/issue`,
@@ -525,7 +626,7 @@ export async function sendDeviceCommands(
     );
     return { ok: Boolean(res?.success), result: res, error: res?.msg };
   }
-  return { ok: false, error: 'Conecte sua conta Smart Life via QR Code primeiro.' };
+  return { ok: false, error: 'Conecte sua conta Smart Life / Tuya Smart via QR Code primeiro.' };
 }
 
 export async function bulkPowerDevices(

@@ -11,8 +11,21 @@ const NEWS_CATEGORIES = [
   { id: 'brasil', label: 'Brasil' },
   { id: 'mundo', label: 'Mundo' },
   { id: 'esportes', label: 'Esportes' },
+  { id: 'tecnologia', label: 'Tecnologia' },
   { id: 'entretenimento', label: 'Pop & Arte' },
 ];
+
+function formatDateSafe(raw?: string): string {
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export const NewsView: React.FC<NewsViewProps> = ({ theme }) => {
   const [category, setCategory] = useState('geral');
@@ -46,7 +59,7 @@ export const NewsView: React.FC<NewsViewProps> = ({ theme }) => {
             Notícias
           </h1>
           <p className="text-xs text-white/60 mt-0.5">
-            Manchetes ao vivo · G1, GE Esportes e BBC Brasil
+            Feed automático ao vivo · G1, GE Esportes, BBC Brasil & Google News
           </p>
         </div>
 
@@ -90,55 +103,51 @@ export const NewsView: React.FC<NewsViewProps> = ({ theme }) => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {articles.map((art) => (
-            <button
-              key={art.id}
-              type="button"
-              onClick={() => setSelected(art)}
-              className="group text-left rounded-2xl overflow-hidden border backdrop-blur-md flex flex-col transition hover:scale-[1.01] hover:bg-white/12 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
-              style={{
-                backgroundColor: theme.panelBg,
-                borderColor: theme.panelBorder,
-              }}
-            >
-              {art.image && (
-                <div className="h-40 w-full overflow-hidden bg-black/40 shrink-0">
-                  <img
-                    src={art.image}
-                    alt=""
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                  />
-                </div>
-              )}
-              <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                <div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-sky-300 mb-1.5">
-                    <span>{art.source}</span>
-                    {art.pubDate && (
-                      <span className="text-white/45 font-normal normal-case">
-                        {new Date(art.pubDate).toLocaleDateString('pt-BR', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
+          {articles.map((art) => {
+            const dateStr = formatDateSafe(art.pubDate);
+            return (
+              <button
+                key={art.id}
+                type="button"
+                onClick={() => setSelected(art)}
+                className="group text-left rounded-2xl overflow-hidden border backdrop-blur-md flex flex-col transition hover:scale-[1.01] hover:bg-white/12 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
+                style={{
+                  backgroundColor: theme.panelBg,
+                  borderColor: theme.panelBorder,
+                }}
+              >
+                {art.image && (
+                  <div className="h-40 w-full overflow-hidden bg-black/40 shrink-0">
+                    <img
+                      src={art.image}
+                      alt=""
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-sky-300 mb-1.5">
+                      <span>{art.source}</span>
+                      {dateStr && (
+                        <span className="text-white/45 font-normal normal-case">{dateStr}</span>
+                      )}
+                    </div>
+                    <h2 className="text-sm font-semibold text-white leading-snug line-clamp-3">
+                      {art.title}
+                    </h2>
+                    {art.summary && (
+                      <p className="text-xs text-white/60 mt-1.5 line-clamp-2">{art.summary}</p>
                     )}
                   </div>
-                  <h2 className="text-sm font-semibold text-white leading-snug line-clamp-3">
-                    {art.title}
-                  </h2>
-                  {art.summary && (
-                    <p className="text-xs text-white/60 mt-1.5 line-clamp-2">{art.summary}</p>
-                  )}
                 </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       )}
 

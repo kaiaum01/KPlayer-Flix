@@ -12,6 +12,7 @@ import {
   Loader2,
   CheckCircle2,
   Sun,
+  Smartphone,
 } from 'lucide-react';
 import type { SmartDevice, ThemeTokens } from '../types/flix';
 
@@ -32,7 +33,10 @@ interface TuyaStatus {
   region: string;
   lanCount: number;
   uid: string | null;
+  appSchema?: string;
 }
+
+const USERCODE_KEY = 'flix_tuya_usercode_v1';
 
 export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
   theme,
@@ -45,12 +49,20 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
   onBulkPower,
 }) => {
   const [status, setStatus] = useState<TuyaStatus | null>(null);
-  const [userCode, setUserCode] = useState('');
+  const [appSchema, setAppSchema] = useState<'smartlife' | 'tuyaSmart'>('smartlife');
+  const [userCode, setUserCode] = useState(() => {
+    try {
+      return localStorage.getItem(USERCODE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrToken, setQrToken] = useState<string | null>(null);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(0);
   const [qrBusy, setQrBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -64,7 +76,16 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
     onRefreshDevices();
   }, [loadStatus, onRefreshDevices]);
 
-  // Poll QR confirmation automatically while QR code is displayed
+  // Countdown while QR Code is active
+  useEffect(() => {
+    if (!qrToken || qrSecondsLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setQrSecondsLeft((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [qrToken, qrSecondsLeft]);
+
+  // Poll QR confirmation automatically every 2.5s while QR code is displayed
   useEffect(() => {
     if (!qrToken) return;
     const id = window.setInterval(async () => {
@@ -78,32 +99,57 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
         if (data?.authenticated) {
           setQrToken(null);
           setQrDataUrl(null);
-          setFeedback('Conta Smart Life conectada com sucesso!');
+          setQrSecondsLeft(0);
+          setFeedback({ ok: true, text: 'Conta conectada via QR Code com sucesso!' });
           await loadStatus();
           await onRefreshDevices();
+        } else if (data?.expired) {
+          setQrToken(null);
+          setQrDataUrl(null);
+          setQrSecondsLeft(0);
+          setFeedback({
+            ok: false,
+            text: data?.message || 'QR Code expirado. Gere um novo código.',
+          });
         }
       } catch {}
-    }, 3000);
+    }, 2500);
     return () => window.clearInterval(id);
   }, [qrToken, loadStatus, onRefreshDevices]);
 
   const handleStartQr = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmed = userCode.trim();
+    if (!trimmed) {
+      setFeedback({
+        ok: false,
+        text: 'Digite o Código de Usuário (User Code) do seu app Smart Life ou Tuya Smart.',
+      });
+      return;
+    }
+    try {
+      localStorage.setItem(USERCODE_KEY, trimmed);
+    } catch {}
+
     setQrBusy(true);
     setFeedback(null);
     try {
       const res = await fetch('/api/tuya/qr/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userCode: userCode.trim() }),
+        body: JSON.stringify({ userCode: trimmed, appSchema }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Erro ao gerar QR Code');
       setQrDataUrl(data.qrDataUrl);
       setQrToken(data.token);
-      setFeedback('Abra o app Smart Life no celular → Escanear QR Code para confirmar.');
+      setQrSecondsLeft(120);
+      setFeedback({
+        ok: true,
+        text: `QR Code pronto! Abra o app ${appSchema === 'tuyaSmart' ? 'Tuya Smart' : 'Smart Life'} → toque no "+" (canto superior direito) → Escanear.`,
+      });
     } catch (err: any) {
-      setFeedback(err?.message || 'Não foi possível gerar o QR Code.');
+      setFeedback({ ok: false, text: err?.message || 'Não foi possível gerar o QR Code.' });
     } finally {
       setQrBusy(false);
     }
@@ -113,7 +159,8 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
     await fetch('/api/tuya/qr/logout', { method: 'POST' });
     setQrDataUrl(null);
     setQrToken(null);
-    setFeedback('Sessão Smart Life encerrada.');
+    setQrSecondsLeft(0);
+    setFeedback({ ok: true, text: 'Sessão encerrada.' });
     await loadStatus();
     await onRefreshDevices();
   };
@@ -126,13 +173,15 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
       const data = await res.json();
       await loadStatus();
       await onRefreshDevices();
-      setFeedback(
-        data?.count > 0
-          ? `${data.count} dispositivo(s) encontrado(s) na rede local (UDP 6666/6667).`
-          : 'Nenhum broadcast Tuya LAN detectado nesta rede. Use o Login por QR Code Smart Life.'
-      );
+      setFeedback({
+        ok: true,
+        text:
+          data?.count > 0
+            ? `${data.count} dispositivo(s) encontrado(s) na rede local (UDP 6666/6667).`
+            : 'Nenhum broadcast Tuya LAN detectado nesta rede. Use o Login por QR Code acima.',
+      });
     } catch {
-      setFeedback('Falha na varredura LAN.');
+      setFeedback({ ok: false, text: 'Falha na varredura LAN.' });
     } finally {
       setScanBusy(false);
     }
@@ -148,7 +197,7 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
             Casa Smart (Tuya / Smart Life)
           </h1>
           <p className="text-xs text-white/60 mt-0.5">
-            Controle luzes, tomadas e interruptores · fixe botões Liga/Desliga direto na Tela Inicial
+            Login direto por QR Code · controle luzes e tomadas ou fixe botões na Tela Inicial
           </p>
         </div>
 
@@ -193,12 +242,18 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
       </div>
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-xl bg-sky-500/15 border border-sky-400/25 text-xs text-sky-100">
-          {feedback}
+        <div
+          className={`px-4 py-2.5 rounded-xl border text-xs ${
+            feedback.ok
+              ? 'bg-sky-500/15 border-sky-400/25 text-sky-100'
+              : 'bg-rose-500/15 border-rose-400/30 text-rose-100'
+          }`}
+        >
+          {feedback.text}
         </div>
       )}
 
-      {/* Connection Card: Smart Life QR Code Login */}
+      {/* Connection Card: Official Smart Life / Tuya Smart QR Code Login */}
       <div
         className="rounded-3xl p-5 border backdrop-blur-md"
         style={{ backgroundColor: theme.panelBg, borderColor: theme.panelBorder }}
@@ -208,9 +263,11 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
               <div>
-                <p className="text-sm font-semibold text-white">Conectado ao Smart Life</p>
+                <p className="text-sm font-semibold text-white">
+                  Conectado via QR Code ({status.appSchema === 'tuyaSmart' ? 'Tuya Smart' : 'Smart Life'})
+                </p>
                 <p className="text-xs text-white/55">
-                  {devices.length} dispositivo(s) sincronizado(s) · Região {status.region.toUpperCase()}
+                  {devices.length} dispositivo(s) sincronizado(s) · sessão salva automaticamente
                 </p>
               </div>
             </div>
@@ -225,47 +282,80 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-            <div className="md:col-span-7 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                <QrCode className="w-5 h-5 text-sky-400" />
-                Conectar com QR Code do app Smart Life
+            <div className="md:col-span-7 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <QrCode className="w-5 h-5 text-sky-400" />
+                  Entrar por QR Code (sem senha e sem chaves)
+                </div>
+                <div className="inline-flex p-0.5 rounded-full bg-black/45 border border-white/12 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAppSchema('smartlife')}
+                    className={`px-3 py-1 rounded-full font-semibold transition ${
+                      appSchema === 'smartlife' ? 'bg-white text-[#080C12]' : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    Smart Life
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAppSchema('tuyaSmart')}
+                    className={`px-3 py-1 rounded-full font-semibold transition ${
+                      appSchema === 'tuyaSmart' ? 'bg-white text-[#080C12]' : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    Tuya Smart
+                  </button>
+                </div>
               </div>
-              <p className="text-xs text-white/65 leading-relaxed">
-                No celular, abra o app <strong>Smart Life</strong> → <em>Perfil</em> →{' '}
-                <em>Configurações</em> → <em>Conta e Segurança</em> → copie seu{' '}
-                <strong>User Code</strong> (código de usuário) e gere o QR Code abaixo.
-              </p>
-              <form onSubmit={handleStartQr} className="flex flex-wrap gap-2">
+
+              <ol className="text-xs text-white/70 space-y-1 list-decimal list-inside leading-relaxed">
+                <li>
+                  No celular, abra o app <strong>{appSchema === 'tuyaSmart' ? 'Tuya Smart' : 'Smart Life'}</strong> → <em>Perfil</em> → <em>Configurações</em> → <em>Conta e Segurança</em> → copie o <strong>Código de Usuário</strong>.
+                </li>
+                <li>Cole o código abaixo e clique em <strong>Gerar QR Code</strong>.</li>
+                <li>
+                  Na tela inicial do app, toque no botão <strong>+</strong> → <strong>Escanear</strong> e aponte para o QR Code ao lado.
+                </li>
+              </ol>
+
+              <form onSubmit={handleStartQr} className="flex flex-wrap gap-2 pt-1">
                 <input
                   type="text"
                   value={userCode}
                   onChange={(e) => setUserCode(e.target.value)}
-                  placeholder="User Code do Smart Life (ex: az169...)"
-                  className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
+                  placeholder="Código de Usuário (ex: az169...)"
+                  className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
                 />
                 <button
                   type="submit"
                   disabled={qrBusy}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 disabled:opacity-50"
                 >
-                  {qrBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />}
-                  Gerar QR Code
+                  {qrBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <QrCode className="w-3.5 h-3.5" />
+                  )}
+                  {qrDataUrl ? 'Gerar novo QR' : 'Gerar QR Code'}
                 </button>
               </form>
             </div>
 
             <div className="md:col-span-5 flex flex-col items-center justify-center">
               {qrDataUrl ? (
-                <div className="p-3 rounded-2xl bg-white shadow-2xl text-center">
-                  <img src={qrDataUrl} alt="QR Code Smart Life" className="w-44 h-44" />
-                  <p className="text-[11px] font-semibold text-[#080C12] mt-1.5">
-                    Escaneie no app Smart Life
+                <div className="p-3.5 rounded-2xl bg-white shadow-2xl text-center">
+                  <img src={qrDataUrl} alt="QR Code Tuya Smart Life" className="w-48 h-48" />
+                  <p className="text-[11px] font-semibold text-[#080C12] mt-2 flex items-center justify-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-sky-600" />
+                    Aguardando leitura ({qrSecondsLeft}s)
                   </p>
                 </div>
               ) : (
-                <div className="w-44 h-44 rounded-2xl border border-dashed border-white/20 flex flex-col items-center justify-center text-center p-4 text-xs text-white/45">
-                  <QrCode className="w-8 h-8 mb-2 opacity-45" />
-                  O QR Code oficial aparecerá aqui
+                <div className="w-48 h-48 rounded-2xl border border-dashed border-white/20 flex flex-col items-center justify-center text-center p-4 text-xs text-white/45">
+                  <QrCode className="w-9 h-9 mb-2 opacity-45" />
+                  O QR Code oficial da Tuya aparecerá aqui
                 </div>
               )}
             </div>
@@ -363,7 +453,7 @@ export const SmartHomeView: React.FC<SmartHomeViewProps> = ({
         </div>
       ) : (
         <div className="py-10 text-center text-xs text-white/50">
-          Conecte sua conta Smart Life via QR Code (ou configure as variáveis TUYA_* no servidor) para listar e controlar seus dispositivos reais.
+          Escaneie o QR Code acima com o app Smart Life ou Tuya Smart para listar e controlar seus dispositivos em tempo real.
         </div>
       )}
     </div>
