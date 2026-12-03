@@ -54,14 +54,42 @@ const INITIAL_PERSISTED: PersistedFlixState = {
   favoriteTeam: '',
 };
 
+const LEGACY_ROW_TITLE_PT: Record<string, string> = {
+  'Popular movies': 'Filmes populares',
+  'Popular series': 'Séries populares',
+  'Featured movies': 'Filmes em destaque',
+  'Top rated series': 'Séries mais bem avaliadas',
+};
+
+const LEGACY_PROFILE_PT: Record<string, string> = {
+  'Living Room': 'Sala de Estar',
+  'Movie Night': 'Noite de Cinema',
+  Kids: 'Infantil',
+  Guest: 'Visitante',
+};
+
 function loadState(): PersistedFlixState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_PERSISTED;
     const parsed = JSON.parse(raw);
+    const addonRows: AddonRow[] = Array.isArray(parsed.addonRows)
+      ? parsed.addonRows.map((r: AddonRow) => ({
+          ...r,
+          title: LEGACY_ROW_TITLE_PT[r.title] || r.title,
+        }))
+      : DEFAULT_ADDON_ROWS;
+    const profiles: UserProfile[] = Array.isArray(parsed.profiles)
+      ? parsed.profiles.map((p: UserProfile) => ({
+          ...p,
+          name: LEGACY_PROFILE_PT[p.name] || p.name,
+        }))
+      : DEFAULT_PROFILES;
     return {
       ...INITIAL_PERSISTED,
       ...parsed,
+      addonRows,
+      profiles,
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
     };
   } catch {
@@ -138,7 +166,7 @@ export function useFlixState() {
         recentlyAdded: true,
         episodeLabel:
           title.type === 'series'
-            ? title.episodeLabel || `S${title.season ?? 1} · E${title.episode ?? 1}`
+            ? title.episodeLabel || `T${title.season ?? 1} · E${title.episode ?? 1}`
             : undefined,
       };
       return { ...prev, continueWatching: [item, ...existing].slice(0, 14) };
@@ -153,7 +181,7 @@ export function useFlixState() {
         progress: [0.34, 0.62, 0.14, 0.78, 0.45][idx] ?? 0.25,
         minutesLeft: [58, 29, 86, 14, 44][idx] ?? 35,
         recentlyAdded: idx === 0,
-        episodeLabel: t.type === 'series' ? `S1 · E${idx + 2}` : undefined,
+        episodeLabel: t.type === 'series' ? `T1 · E${idx + 2}` : undefined,
       }));
       return { ...prev, continueWatching: seeded };
     });
@@ -226,7 +254,7 @@ export function useFlixState() {
     return JSON.stringify(
       {
         app: 'Flix Launcher',
-        version: '0.0.1',
+        version: '0.0.2',
         exportedAt: new Date().toISOString(),
         data: safeBackup,
       },
@@ -240,7 +268,7 @@ export function useFlixState() {
       const parsed = JSON.parse(raw);
       const data = parsed?.data || parsed;
       if (!data?.settings) {
-        return { ok: false, error: 'File does not look like a Flix Launcher backup.' };
+        return { ok: false, error: 'Este arquivo não parece ser um backup válido do Flix Launcher.' };
       }
       setState((prev) => ({
         ...prev,
@@ -249,7 +277,7 @@ export function useFlixState() {
       }));
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Could not read backup JSON.' };
+      return { ok: false, error: 'Não foi possível ler o JSON do backup.' };
     }
   }, []);
 

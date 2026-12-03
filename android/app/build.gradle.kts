@@ -12,20 +12,20 @@ fun readRootVersion(): String {
         val v = json["version"]?.toString()?.trim()
         if (!v.isNullOrEmpty()) return v
     }
-    return "0.0.1"
+    return "0.0.2"
 }
 
 fun toVersionCode(semver: String): Int {
     val parts = semver.removePrefix("v").split("-")[0].split(".")
     val major = parts.getOrNull(0)?.toIntOrNull() ?: 0
     val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-    val patch = parts.getOrNull(2)?.toIntOrNull() ?: 1
+    val patch = parts.getOrNull(2)?.toIntOrNull() ?: 2
     return maxOf(1, major * 10000 + minor * 100 + patch)
 }
 
 val appVersionName = (System.getenv("APP_VERSION") ?: readRootVersion()).removePrefix("v")
 val appVersionCode = toVersionCode(appVersionName)
-val ownGithubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "").trim()
+val ownGithubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "kaiaum01/KPlayer-Flix").trim()
 val defaultServerUrl = (System.getenv("FLIX_SERVER_URL") ?: "").trim()
 
 android {

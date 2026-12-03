@@ -10,12 +10,14 @@ import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
 import {
+  deepMatchInIptvCatalog,
   getSaimoChannels,
   getSeriesEpisodes,
   getVodIndex,
   getVodMoviesByLetter,
   getVodSeriesByLetter,
   lookupEpg,
+  matchTitleInVodIndex,
   parseM3uContent,
   resolveMovieSources,
   type SaimoChannel,
@@ -179,19 +181,124 @@ function stripHtml(raw: string): string {
     .trim();
 }
 
+const GENRE_PT_MAP: Record<string, string> = {
+  action: 'Ação',
+  adventure: 'Aventura',
+  animation: 'Animação',
+  biography: 'Biografia',
+  comedy: 'Comédia',
+  crime: 'Crime',
+  documentary: 'Documentário',
+  drama: 'Drama',
+  family: 'Família',
+  fantasy: 'Fantasia',
+  'film-noir': 'Noir',
+  history: 'História',
+  horror: 'Terror',
+  music: 'Música',
+  musical: 'Musical',
+  mystery: 'Mistério',
+  romance: 'Romance',
+  'sci-fi': 'Ficção Científica',
+  'science fiction': 'Ficção Científica',
+  short: 'Curta',
+  sport: 'Esporte',
+  sports: 'Esporte',
+  thriller: 'Suspense',
+  war: 'Guerra',
+  western: 'Faroeste',
+  'reality-tv': 'Reality',
+  'talk-show': 'Talk Show',
+  'game-show': 'Game Show',
+  news: 'Notícias',
+};
+
+function translateGenrePt(genre: string): string {
+  const key = genre.trim().toLowerCase();
+  return GENRE_PT_MAP[key] || genre;
+}
+
+const ptTitleCache = new Map<string, { title: string | null; expires: number }>();
+
+async function resolvePtBrTitlesBatch(imdbIds: string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const now = Date.now();
+  const toQuery: string[] = [];
+
+  for (const rawId of imdbIds) {
+    if (!/^tt\d{5,10}$/.test(rawId)) continue;
+    const hit = ptTitleCache.get(rawId);
+    if (hit && now < hit.expires) {
+      if (hit.title) result.set(rawId, hit.title);
+    } else if (!toQuery.includes(rawId)) {
+      toQuery.push(rawId);
+    }
+  }
+
+  if (toQuery.length === 0) return result;
+
+  const batch = toQuery.slice(0, 40);
+  const values = batch.map((id) => `"${id}"`).join(' ');
+  const sparql = `
+SELECT ?imdb ?ptLabel ?ptWiki WHERE {
+  VALUES ?imdb { ${values} }
+  ?item wdt:P345 ?imdb .
+  OPTIONAL { ?item rdfs:label ?ptLabel FILTER(LANG(?ptLabel) = "pt-br" || LANG(?ptLabel) = "pt") }
+  OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://pt.wikipedia.org/> ; schema:name ?ptWiki . }
+}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3800);
+  try {
+    const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/sparql-results+json',
+        'User-Agent': 'FlixLauncher-KPlayer/0.0.2 (PT-BR Catalog Resolver)',
+      },
+    });
+    if (res.ok) {
+      const data: any = await res.json();
+      const rows = Array.isArray(data?.results?.bindings) ? data.results.bindings : [];
+      const found = new Map<string, string>();
+      for (const row of rows) {
+        const imdb = row?.imdb?.value;
+        if (!imdb || found.has(imdb)) continue;
+        const label = row?.ptLabel?.value || row?.ptWiki?.value || '';
+        const cleaned = label.replace(/\s*\([^)]*(?:filme|série|minissérie|telenovela|anime|desenho|programa|\d{4})[^)]*\)\s*$/i, '').trim();
+        if (cleaned) found.set(imdb, cleaned);
+      }
+      const ttl = 7 * 24 * 60 * 60 * 1000;
+      for (const id of batch) {
+        const pt = found.get(id) || null;
+        ptTitleCache.set(id, { title: pt, expires: now + ttl });
+        if (pt) result.set(id, pt);
+      }
+    }
+  } catch {
+    // Graceful fallback if Wikidata is slow
+  } finally {
+    clearTimeout(timer);
+  }
+  return result;
+}
+
 function parseMeta(m: any, addonBase: string) {
   const id = cleanText(m.imdb_id) || cleanText(m.id);
   if (!id) return null;
   const artBase = id.startsWith('tt') ? 'https://images.metahub.space' : null;
   const rawGenres = Array.isArray(m.genres) ? m.genres : Array.isArray(m.genre) ? m.genre : [];
-  const genres = rawGenres.map((g: unknown) => String(g)).filter(Boolean);
+  const genres = rawGenres.map((g: unknown) => translateGenrePt(String(g))).filter(Boolean);
   const yearRaw = cleanText(m.releaseInfo) || cleanText(m.year);
   const year = yearRaw ? yearRaw.slice(0, 4) : null;
+  const originalName = cleanText(m.name) || 'Sem título';
 
   return {
     id,
     type: cleanText(m.type) || 'movie',
-    name: cleanText(m.name) || 'Untitled',
+    name: originalName,
+    originalName,
     poster: cleanText(m.poster) || (artBase ? `${artBase}/poster/medium/${id}/img` : null),
     backdrop: cleanText(m.background) || (artBase ? `${artBase}/background/medium/${id}/img` : null),
     logo: cleanText(m.logo) || (artBase ? `${artBase}/logo/medium/${id}/img` : null),
@@ -205,7 +312,7 @@ function parseMeta(m: any, addonBase: string) {
 }
 
 // ============================================================================
-// 1. FLIX LAUNCHER — STREMIO / CINEMETA CATALOGS & META
+// 1. FLIX LAUNCHER — STREMIO / CINEMETA CATALOGS & META (PT-BR + IPTV MATCH)
 // ============================================================================
 app.get('/api/catalog', async (req, res) => {
   try {
@@ -226,25 +333,89 @@ app.get('/api/catalog', async (req, res) => {
     const catalogPath = `${base}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(catalogId)}`;
     const url = extraParts.length > 0 ? `${catalogPath}/${extraParts.join('&')}.json` : `${catalogPath}.json`;
 
-    const cacheKey = `catalog:${url}`;
-    const cached = getCached<any[]>(cacheKey);
-    if (cached) return res.json({ titles: cached, cached: true });
+    const cacheKey = `catalog-pt:${url}`;
+    const cachedTitles = getCached<any[]>(cacheKey);
+    let titles: any[] = cachedTitles ?? [];
+    let fromCache = Boolean(cachedTitles);
 
-    const data = await fetchJson(url, 10000);
-    const metas = Array.isArray(data?.metas) ? data.metas : [];
-    const titles = metas.map((m: any) => parseMeta(m, base)).filter(Boolean).slice(0, 40);
+    if (!cachedTitles) {
+      const data = await fetchJson(url, 10000);
+      const metas = Array.isArray(data?.metas) ? data.metas : [];
+      const parsed = metas.map((m: any) => parseMeta(m, base)).filter(Boolean).slice(0, 40);
 
-    setCached(cacheKey, titles, 6 * 60 * 60 * 1000);
-    res.json({ titles, cached: false });
+      const [ptMap] = await Promise.all([
+        resolvePtBrTitlesBatch(parsed.map((t: any) => t.id)),
+        getVodIndex().catch(() => null),
+      ]);
+
+      titles = parsed.map((t: any) => {
+        const ptName = ptMap.get(t.id);
+        return ptName ? { ...t, name: ptName } : t;
+      });
+
+      setCached(cacheKey, titles, 6 * 60 * 60 * 1000);
+      fromCache = false;
+    }
+
+    // Cross-check every title against IPTV catalog (Saimo VOD + user M3U playlists)
+    const vodIdx = await getVodIndex().catch(() => null);
+    const userChs = userPlaylists.flatMap((p) => p.channels);
+    const enriched = titles.map((t: any) => {
+      if (!vodIdx && userChs.length === 0) return t;
+      const targetType: 'movie' | 'series' = t.type === 'series' ? 'series' : 'movie';
+      const candidates = [t.name, t.originalName].filter(Boolean);
+      const hit = matchTitleInVodIndex(vodIdx, candidates, targetType, t.year, userChs);
+      return {
+        ...t,
+        iptvMatch: hit ? { found: true, ...hit } : null,
+      };
+    });
+
+    res.json({ titles: enriched, cached: fromCache });
   } catch (err: any) {
-    res.status(502).json({ error: err?.message || 'Failed to load catalog', titles: [] });
+    res.status(502).json({ error: err?.message || 'Falha ao carregar catálogo', titles: [] });
+  }
+});
+
+app.get('/api/iptv/match', async (req, res) => {
+  try {
+    const title = String(req.query.title || '').trim();
+    const originalTitle = String(req.query.originalTitle || '').trim();
+    const imdbId = String(req.query.imdbId || '').trim();
+    const type: 'movie' | 'series' = String(req.query.type || 'movie') === 'series' ? 'series' : 'movie';
+    const year = req.query.year ? String(req.query.year).trim() : null;
+
+    let ptTitle: string | null = null;
+    if (/^tt\d{5,10}$/.test(imdbId)) {
+      const ptMap = await resolvePtBrTitlesBatch([imdbId]);
+      ptTitle = ptMap.get(imdbId) || null;
+    }
+
+    const candidates = Array.from(
+      new Set([ptTitle || '', title, originalTitle].map((s) => s.trim()).filter(Boolean))
+    );
+    if (candidates.length === 0) {
+      return res.json({ found: false, match: null, ptTitle });
+    }
+
+    const userChs = userPlaylists.flatMap((p) => p.channels);
+    const deep = await deepMatchInIptvCatalog({
+      candidates,
+      type,
+      year,
+      userChannels: userChs,
+    });
+
+    res.json({ ...deep, ptTitle });
+  } catch (err: any) {
+    res.status(500).json({ found: false, match: null, error: err?.message || 'Falha ao verificar catálogo IPTV' });
   }
 });
 
 app.get('/api/addon/manifest', async (req, res) => {
   try {
     let rawUrl = String(req.query.url || '').trim();
-    if (!rawUrl) return res.status(400).json({ error: 'Missing addon URL' });
+    if (!rawUrl) return res.status(400).json({ error: 'URL do addon não informada' });
     rawUrl = rawUrl.replace(/^stremio:\/\//i, 'https://');
     if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
       rawUrl = `https://${rawUrl}`;
@@ -284,7 +455,7 @@ app.get('/api/addon/manifest', async (req, res) => {
         addonName: name,
         type,
         catalogId: String(c.id),
-        title: cleanText(c.name) || `${name} ${type}`,
+        title: cleanText(c.name) || `${name} ${type === 'series' ? 'Séries' : 'Filmes'}`,
         enabled: true,
         supportsGenre,
         extra: '',
@@ -293,7 +464,7 @@ app.get('/api/addon/manifest', async (req, res) => {
 
     res.json({ name, manifestUrl: rawUrl, rows });
   } catch (err: any) {
-    res.status(400).json({ error: `Couldn't read that addon (${err?.message || 'network error'})` });
+    res.status(400).json({ error: `Não foi possível ler esse addon (${err?.message || 'erro de rede'})` });
   }
 });
 
@@ -302,17 +473,20 @@ app.get('/api/meta', async (req, res) => {
     const type = String(req.query.type || 'movie');
     const id = String(req.query.id || '');
     const addonBase = req.query.addonBase ? String(req.query.addonBase) : 'https://v3-cinemeta.strem.io';
-    if (!id) return res.status(400).json({ error: 'Missing id' });
+    if (!id) return res.status(400).json({ error: 'ID ausente' });
 
     const base = id.startsWith('tt') ? 'https://v3-cinemeta.strem.io' : addonBase.replace(/\/+$/, '');
     await assertPublicHost(base, false);
 
-    const cacheKey = `meta:${base}:${type}:${id}`;
+    const cacheKey = `meta-pt:${base}:${type}:${id}`;
     const cached = getCached<any>(cacheKey);
     if (cached) return res.json(cached);
 
     const url = `${base}/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
-    const data = await fetchJson(url, 8000);
+    const [data, ptMap] = await Promise.all([
+      fetchJson(url, 8000),
+      id.startsWith('tt') ? resolvePtBrTitlesBatch([id]) : Promise.resolve(new Map<string, string>()),
+    ]);
     const meta = data?.meta || {};
 
     const ytRegex = /^[A-Za-z0-9_-]{11}$/;
@@ -322,7 +496,7 @@ app.get('/api/meta', async (req, res) => {
     const videos = Array.isArray(meta?.videos)
       ? meta.videos.slice(0, 60).map((v: any) => ({
           id: String(v.id || ''),
-          title: cleanText(v.title) || cleanText(v.name) || `Episode ${v.episode || ''}`,
+          title: cleanText(v.title) || cleanText(v.name) || `Episódio ${v.episode || ''}`,
           season: Number(v.season ?? 1),
           episode: Number(v.episode ?? v.number ?? 1),
           thumbnail: cleanText(v.thumbnail),
@@ -331,15 +505,19 @@ app.get('/api/meta', async (req, res) => {
         }))
       : [];
 
+    const originalName = cleanText(meta.name);
+    const ptName = ptMap.get(id) || originalName;
+
     const result = {
       id,
       type,
-      name: cleanText(meta.name),
+      name: ptName,
+      originalName,
       description: cleanText(meta.description),
       year: cleanText(meta.releaseInfo)?.slice(0, 4) || cleanText(meta.year),
       rating: cleanText(meta.imdbRating),
       runtime: cleanText(meta.runtime),
-      genres: Array.isArray(meta.genres) ? meta.genres : [],
+      genres: Array.isArray(meta.genres) ? meta.genres.map((g: unknown) => translateGenrePt(String(g))) : [],
       cast: Array.isArray(meta.cast) ? meta.cast.slice(0, 8) : [],
       director: Array.isArray(meta.director) ? meta.director : [],
       country: cleanText(meta.country),
@@ -351,7 +529,7 @@ app.get('/api/meta', async (req, res) => {
     setCached(cacheKey, result, 7 * 24 * 60 * 60 * 1000);
     res.json(result);
   } catch (err: any) {
-    res.status(502).json({ error: err?.message || 'Failed to load metadata' });
+    res.status(502).json({ error: err?.message || 'Falha ao carregar metadados' });
   }
 });
 
@@ -1267,7 +1445,7 @@ app.get('/api/weather', async (req, res) => {
           6000
         );
         const hit = geo?.results?.[0];
-        if (!hit) return res.status(404).json({ error: 'City not found' });
+        if (!hit) return res.status(404).json({ error: 'Cidade não encontrada' });
         lat = hit.latitude;
         lon = hit.longitude;
         place = hit.name || city;
@@ -1504,9 +1682,9 @@ const UPDATE_CONFIG_FILE = path.resolve(__dirname, '.update-config.json');
 function readCurrentVersion(): string {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
-    return String(pkg.version || '0.0.1').replace(/^v/i, '');
+    return String(pkg.version || '0.0.2').replace(/^v/i, '');
   } catch {
-    return '0.0.1';
+    return '0.0.2';
   }
 }
 

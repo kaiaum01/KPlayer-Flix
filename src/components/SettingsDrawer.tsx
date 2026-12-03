@@ -23,7 +23,13 @@ import {
   ExternalLink,
   CloudDownload,
 } from 'lucide-react';
-import { GENRES, THEMES, WALLPAPER_CATEGORIES } from '../data/defaults';
+import {
+  GENRES,
+  GENRE_LABELS,
+  THEMES,
+  WALLPAPER_CATEGORIES,
+  WALLPAPER_GROUP_LABELS,
+} from '../data/defaults';
 import type {
   AddonRow,
   FlixSettings,
@@ -63,38 +69,47 @@ interface SettingsDrawerProps {
 }
 
 const SECTIONS: Array<{ id: SettingsSectionId; label: string; icon: React.ReactNode }> = [
-  { id: 'home', label: 'Home screen', icon: <Home className="w-4 h-4" /> },
-  { id: 'movies', label: 'Movies & shows', icon: <Film className="w-4 h-4" /> },
-  { id: 'tv', label: 'Live TV', icon: <Tv className="w-4 h-4" /> },
-  { id: 'clock', label: 'Clock & weather', icon: <Clock className="w-4 h-4" /> },
-  { id: 'wallpaper', label: 'Wallpaper', icon: <ImageIcon className="w-4 h-4" /> },
-  { id: 'about', label: 'About & backup', icon: <Info className="w-4 h-4" /> },
+  { id: 'home', label: 'Tela inicial', icon: <Home className="w-4 h-4" /> },
+  { id: 'movies', label: 'Filmes e séries', icon: <Film className="w-4 h-4" /> },
+  { id: 'tv', label: 'TV ao vivo', icon: <Tv className="w-4 h-4" /> },
+  { id: 'clock', label: 'Relógio e clima', icon: <Clock className="w-4 h-4" /> },
+  { id: 'wallpaper', label: 'Papel de parede', icon: <ImageIcon className="w-4 h-4" /> },
+  { id: 'about', label: 'Sobre e backup', icon: <Info className="w-4 h-4" /> },
 ];
 
+const SECTION_LABEL_MAP: Record<SettingsSectionId, string> = {
+  home: 'Tela inicial',
+  movies: 'Filmes e séries',
+  tv: 'TV ao vivo',
+  clock: 'Relógio e clima',
+  wallpaper: 'Papel de parede',
+  about: 'Sobre e backup',
+};
+
 const SEARCH_INDEX: Array<{ keywords: string; label: string; section: SettingsSectionId }> = [
-  { keywords: 'theme cinema glass midnight minimal look colors', label: 'Theme', section: 'home' },
-  { keywords: 'icon shape circle squircle rounded banner', label: 'Icon shape', section: 'home' },
-  { keywords: 'icon size small medium large', label: 'Icon size', section: 'home' },
-  { keywords: 'app names labels hidden', label: 'App names', section: 'home' },
-  { keywords: 'colour color glow aura ring', label: 'Colour glow', section: 'home' },
-  { keywords: 'focus animation spring smooth motion', label: 'Focus animation', section: 'home' },
-  { keywords: 'all apps tile row', label: 'All apps tile & row', section: 'home' },
-  { keywords: 'nuvio account sign in profile', label: 'Nuvio account', section: 'movies' },
-  { keywords: 'addon stremio cinemeta rows manifest catalog', label: 'Addons & rows', section: 'movies' },
-  { keywords: 'billboard featured carousel rotating hero', label: 'Featured carousel', section: 'movies' },
-  { keywords: 'continue watching progress resume', label: 'Continue watching', section: 'movies' },
-  { keywords: 'top 10 numbered row popular', label: 'Top 10 row', section: 'movies' },
-  { keywords: 'genre filter action comedy drama sci-fi', label: 'Genre filter', section: 'movies' },
-  { keywords: 'imdb rating badge posters', label: 'Rating on posters', section: 'movies' },
-  { keywords: 'trailer sound delay autoplay youtube', label: 'Trailers (on/off, delay, sound)', section: 'movies' },
-  { keywords: 'backdrop preview poster size hidden titles', label: 'Backdrop & poster size', section: 'movies' },
-  { keywords: 'live tv tab iptv m3u playlist channels', label: 'Live TV & M3U playlist', section: 'tv' },
-  { keywords: 'clock style duo thin bold 12 24 hour time format', label: 'Clock style & format', section: 'clock' },
-  { keywords: 'greeting date sunrise sunset sun arc', label: 'Greeting, date & sun arc', section: 'clock' },
-  { keywords: 'weather city location forecast celsius fahrenheit units', label: 'Weather & city picker', section: 'clock' },
-  { keywords: 'wallpaper background aerial video bing photo nature city space fireplace', label: 'Background photos & aerial videos', section: 'wallpaper' },
-  { keywords: 'shuffle dimming scene name idle scenery timer', label: 'Shuffle, dimming & idle scenery', section: 'wallpaper' },
-  { keywords: 'backup restore export import json reset version', label: 'Back up & restore settings', section: 'about' },
+  { keywords: 'tema theme cinema vidro glass meia-noite midnight minimal cores', label: 'Tema', section: 'home' },
+  { keywords: 'formato icone icon shape circulo squircle arredondado banner', label: 'Formato dos ícones', section: 'home' },
+  { keywords: 'tamanho icone icon size pequeno medio grande', label: 'Tamanho dos ícones', section: 'home' },
+  { keywords: 'nomes apps labels oculto', label: 'Nomes dos aplicativos', section: 'home' },
+  { keywords: 'brilho cor glow aura anel', label: 'Brilho colorido', section: 'home' },
+  { keywords: 'animacao foco motion elastica suave', label: 'Animação de foco', section: 'home' },
+  { keywords: 'todos os apps bloco fileira all apps', label: 'Atalho e fileira de todos os apps', section: 'home' },
+  { keywords: 'conta nuvio login perfil continuar assistindo', label: 'Conta Nuvio', section: 'movies' },
+  { keywords: 'addon stremio cinemeta fileiras catalogo manifest', label: 'Addons e fileiras', section: 'movies' },
+  { keywords: 'destaque carrossel billboard banner rotativo', label: 'Carrossel de destaques', section: 'movies' },
+  { keywords: 'continuar assistindo continue watching progresso', label: 'Continuar assistindo', section: 'movies' },
+  { keywords: 'top 10 fileira numerada populares', label: 'Fileira Top 10', section: 'movies' },
+  { keywords: 'genero filtro acao comedia drama ficcao', label: 'Filtro de gênero', section: 'movies' },
+  { keywords: 'nota imdb avaliacao cartaz poster', label: 'Nota IMDb nos cartazes', section: 'movies' },
+  { keywords: 'trailer som atraso reproducao youtube', label: 'Trailers (ativar, atraso e som)', section: 'movies' },
+  { keywords: 'fundo previa tamanho cartaz titulos ocultos', label: 'Fundo e tamanho dos cartazes', section: 'movies' },
+  { keywords: 'tv ao vivo iptv lista m3u canais', label: 'TV ao vivo e lista M3U', section: 'tv' },
+  { keywords: 'relogio estilo formato 12 24 horas', label: 'Estilo e formato do relógio', section: 'clock' },
+  { keywords: 'saudacao data nascer por do sol arco solar', label: 'Saudação, data e arco solar', section: 'clock' },
+  { keywords: 'clima tempo cidade previsao celsius fahrenheit', label: 'Clima e seleção de cidade', section: 'clock' },
+  { keywords: 'papel de parede fundo video aereo foto bing natureza cidade espaco lareira', label: 'Fotos de fundo e vídeos aéreos', section: 'wallpaper' },
+  { keywords: 'alternar escurecimento nome cena paisagem inatividade', label: 'Alternância, escurecimento e Modo Paisagem', section: 'wallpaper' },
+  { keywords: 'backup restaurar exportar importar json redefinir versao apk github update', label: 'Backup, restauração e atualizações', section: 'about' },
 ];
 
 const ToggleRow: React.FC<{
@@ -209,7 +224,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   // GitHub Auto-Update state (own repository + Android TV APK)
   const [updateRepo, setUpdateRepo] = useState('');
-  const [currentTag, setCurrentTag] = useState('v0.0.1');
+  const [currentTag, setCurrentTag] = useState('v0.0.2');
   const [selfUpdateEnabled, setSelfUpdateEnabled] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateSavingRepo, setUpdateSavingRepo] = useState(false);
@@ -299,12 +314,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     try {
       const res = await fetch(`/api/addon/manifest?url=${encodeURIComponent(addonUrl.trim())}`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Could not load addon');
+      if (!res.ok) throw new Error(data?.error || 'Não foi possível carregar o addon');
       const incoming: AddonRow[] = data.rows || [];
       if (incoming.length === 0) {
         setAddonMessage({
           ok: false,
-          text: `${data.name || 'Addon'} has no browsable catalogues Flix can show.`,
+          text: `${data.name || 'Addon'} não possui catálogos compatíveis para exibir.`,
         });
       } else {
         let addedCount = 0;
@@ -324,12 +339,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           ok: true,
           text:
             addedCount > 0
-              ? `Added ${addedCount} row${addedCount === 1 ? '' : 's'} from ${data.name}.`
-              : `${data.name}'s rows are already added.`,
+              ? `${addedCount} fileira${addedCount === 1 ? '' : 's'} adicionada${addedCount === 1 ? '' : 's'} de ${data.name}.`
+              : `As fileiras de ${data.name} já foram adicionadas.`,
         });
       }
     } catch (err: any) {
-      setAddonMessage({ ok: false, text: err?.message || 'Failed to read addon manifest' });
+      setAddonMessage({ ok: false, text: err?.message || 'Falha ao ler o manifesto do addon' });
     } finally {
       setAddonBusy(false);
     }
@@ -440,7 +455,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     a.download = `flix-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setBackupFeedback('Backup downloaded as JSON.');
+    setBackupFeedback('Backup baixado em formato JSON.');
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -450,7 +465,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     reader.onload = () => {
       const result = onImportBackup(String(reader.result || ''));
       setBackupFeedback(
-        result.ok ? 'Settings restored from backup!' : result.error || 'Import failed'
+        result.ok ? 'Configurações restauradas do backup!' : result.error || 'Falha ao importar backup'
       );
     };
     reader.readAsText(file);
@@ -485,8 +500,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <div className="flex items-center gap-2.5">
               <img src="/flix-assets/ic_launcher.png" alt="" className="w-7 h-7 rounded-lg" />
               <div>
-                <h2 className="text-lg font-semibold text-white leading-tight">Flix Settings</h2>
-                <p className="text-[11px] text-white/55">Every change applies live to your home screen</p>
+                <h2 className="text-lg font-semibold text-white leading-tight">Configurações do Flix</h2>
+                <p className="text-[11px] text-white/55">Todas as alterações são aplicadas na hora</p>
               </div>
             </div>
             <button
@@ -504,7 +519,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder='Search settings — e.g. "trailer", "clock", "glow", "weather"...'
+              placeholder='Buscar configurações — ex: "trailer", "relógio", "brilho", "clima"...'
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/8 border border-white/12 text-sm text-white placeholder-white/45 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
             />
           </div>
@@ -523,7 +538,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs text-white hover:bg-white/12 transition"
                 >
                   <span className="font-medium">{hit.label}</span>
-                  <span className="text-white/50 capitalize">{hit.section}</span>
+                  <span className="text-white/50">{SECTION_LABEL_MAP[hit.section]}</span>
                 </button>
               ))}
             </div>
@@ -560,8 +575,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {section === 'home' && (
               <>
                 <ChoiceRow
-                  label="Theme"
-                  summary="Colours and shapes of the home screen"
+                  label="Tema"
+                  summary="Cores e cantos da tela inicial"
                   value={settings.theme}
                   options={(Object.keys(THEMES) as ThemeId[]).map((id) => ({
                     id,
@@ -570,62 +585,62 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(id) => onUpdateSetting('theme', id as ThemeId)}
                 />
                 <ChoiceRow
-                  label="Icon shape"
-                  summary="How app tiles are drawn"
+                  label="Formato dos ícones"
+                  summary="Como os ícones dos aplicativos são exibidos"
                   value={settings.iconShape}
                   options={[
-                    { id: 'circle', label: 'Circle' },
+                    { id: 'circle', label: 'Circular' },
                     { id: 'squircle', label: 'Squircle' },
-                    { id: 'rounded', label: 'Rounded square' },
-                    { id: 'banner', label: 'Wide banner' },
+                    { id: 'rounded', label: 'Quadrado arredondado' },
+                    { id: 'banner', label: 'Banner largo' },
                   ]}
                   onChange={(id) => onUpdateSetting('iconShape', id as FlixSettings['iconShape'])}
                 />
                 <ChoiceRow
-                  label="Icon size"
+                  label="Tamanho dos ícones"
                   value={settings.iconSize}
                   options={[
-                    { id: 'small', label: 'Small' },
-                    { id: 'medium', label: 'Medium' },
-                    { id: 'large', label: 'Large' },
+                    { id: 'small', label: 'Pequeno' },
+                    { id: 'medium', label: 'Médio' },
+                    { id: 'large', label: 'Grande' },
                   ]}
                   onChange={(id) => onUpdateSetting('iconSize', id as FlixSettings['iconSize'])}
                 />
                 <ChoiceRow
-                  label="App names"
+                  label="Nomes dos aplicativos"
                   value={settings.labels}
                   options={[
-                    { id: 'always', label: 'Always' },
-                    { id: 'focus', label: 'When selected' },
-                    { id: 'never', label: 'Hidden' },
+                    { id: 'always', label: 'Sempre' },
+                    { id: 'focus', label: 'Ao selecionar' },
+                    { id: 'never', label: 'Oculto' },
                   ]}
                   onChange={(id) => onUpdateSetting('labels', id as FlixSettings['labels'])}
                 />
                 <ToggleRow
-                  label="Colour glow"
-                  summary="Selected apps glow in their own icon colour"
+                  label="Brilho colorido"
+                  summary="Os aplicativos selecionados brilham na cor do próprio ícone"
                   checked={settings.glow}
                   onChange={(v) => onUpdateSetting('glow', v)}
                 />
                 <ChoiceRow
-                  label="Focus animation"
+                  label="Animação de foco"
                   value={settings.motion}
                   options={[
-                    { id: 'spring', label: 'Springy' },
-                    { id: 'smooth', label: 'Smooth' },
-                    { id: 'none', label: 'Off' },
+                    { id: 'spring', label: 'Elástica' },
+                    { id: 'smooth', label: 'Suave' },
+                    { id: 'none', label: 'Desativada' },
                   ]}
                   onChange={(id) => onUpdateSetting('motion', id as FlixSettings['motion'])}
                 />
                 <ToggleRow
-                  label="All apps tile"
-                  summary="A tile at the end of favourites that opens every app"
+                  label="Atalho de todos os apps"
+                  summary="Botão ao final dos favoritos que abre todos os aplicativos"
                   checked={settings.allAppsTile}
                   onChange={(v) => onUpdateSetting('allAppsTile', v)}
                 />
                 <ToggleRow
-                  label="All apps row"
-                  summary="Show every app directly on the home screen below the dock"
+                  label="Fileira de todos os apps"
+                  summary="Exibe todos os aplicativos diretamente na tela inicial abaixo da barra"
                   checked={settings.allAppsRow}
                   onChange={(v) => onUpdateSetting('allAppsRow', v)}
                 />
@@ -639,11 +654,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-white">Nuvio Account</p>
+                      <p className="text-sm font-semibold text-white">Conta Nuvio</p>
                       <p className="text-[11px] text-white/55">
                         {nuvioSignedIn
-                          ? `Signed in as ${nuvioEmail || 'Nuvio user'} · Continue watching active`
-                          : 'Sign in to enable Continue watching sync'}
+                          ? `Conectado como ${nuvioEmail || 'usuário Nuvio'} · Continuar assistindo ativo`
+                          : 'Entre para sincronizar a fileira Continuar assistindo'}
                       </p>
                     </div>
                     <button
@@ -655,7 +670,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           : 'bg-white text-[#080C12]'
                       }`}
                     >
-                      {nuvioSignedIn ? 'Sign out' : 'Sign in'}
+                      {nuvioSignedIn ? 'Sair' : 'Entrar'}
                     </button>
                   </div>
                   {!nuvioSignedIn && (
@@ -663,7 +678,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       type="email"
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
-                      placeholder="you@nuvio.tv"
+                      placeholder="voce@nuvio.tv"
                       className="w-full px-3 py-1.5 rounded-lg bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:ring-1 focus:ring-sky-400"
                     />
                   )}
@@ -672,9 +687,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Add Stremio Addon */}
                 <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5">
                   <div>
-                    <p className="text-sm font-semibold text-white">Stremio Addons & Rows</p>
+                    <p className="text-sm font-semibold text-white">Addons Stremio e Fileiras</p>
                     <p className="text-[11px] text-white/55">
-                      Paste any Stremio-compatible <code className="text-white/80">manifest.json</code> URL to add catalogue rows.
+                      Cole qualquer URL <code className="text-white/80">manifest.json</code> compatível com Stremio para adicionar fileiras de catálogo (cruzadas automaticamente com o IPTV).
                     </p>
                   </div>
                   <form onSubmit={handleAddAddon} className="flex gap-2">
@@ -695,7 +710,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       ) : (
                         <Plus className="w-3.5 h-3.5" />
                       )}
-                      Add
+                      Adicionar
                     </button>
                   </form>
                   {addonMessage && (
@@ -736,7 +751,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           <div className="min-w-0">
                             <p className="text-xs font-medium text-white truncate">{row.title}</p>
                             <p className="text-[10px] text-white/45 truncate">
-                              {row.addonName} · {row.type}
+                              {row.addonName} · {row.type === 'series' ? 'Séries' : 'Filmes'}
                             </p>
                           </div>
                         </button>
@@ -773,82 +788,82 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
 
                 <ToggleRow
-                  label="Movie & show rows"
-                  summary="Show catalogue rows on the home screen"
+                  label="Fileiras de filmes e séries"
+                  summary="Exibe as fileiras de catálogo na tela inicial"
                   checked={settings.suggestions}
                   onChange={(v) => onUpdateSetting('suggestions', v)}
                 />
                 <ToggleRow
-                  label="Featured carousel"
-                  summary="Big rotating posters above the rows"
+                  label="Carrossel de destaques"
+                  summary="Cartazes grandes rotativos acima das fileiras"
                   checked={settings.billboard}
                   onChange={(v) => onUpdateSetting('billboard', v)}
                 />
                 <ToggleRow
-                  label="Continue watching"
-                  summary="Synced progress bars from your Nuvio account"
+                  label="Continuar assistindo"
+                  summary="Barras de progresso sincronizadas da sua conta"
                   checked={settings.continueWatching}
                   onChange={(v) => onUpdateSetting('continueWatching', v)}
                 />
                 <ChoiceRow
-                  label="Top 10 row"
-                  summary="Numbered row of the ten most popular films"
+                  label="Fileira Top 10"
+                  summary="Lista numerada dos dez títulos mais populares"
                   value={settings.topTen}
                   options={[
-                    { id: 'mine', label: 'From my first row' },
-                    { id: 'world', label: 'Worldwide' },
-                    { id: 'off', label: 'Off' },
+                    { id: 'mine', label: 'Da minha primeira fileira' },
+                    { id: 'world', label: 'Mundial' },
+                    { id: 'off', label: 'Desativada' },
                   ]}
                   onChange={(id) => onUpdateSetting('topTen', id as FlixSettings['topTen'])}
                 />
                 <ChoiceRow
-                  label="Genre filter"
-                  summary="Filters rows whose addon supports genres"
+                  label="Filtro de gênero"
+                  summary="Filtra as fileiras cujo addon suporta gêneros"
                   value={settings.genre}
                   options={GENRES.map((g) => ({
                     id: g,
-                    label: g === 'all' ? 'All genres' : g,
+                    label: GENRE_LABELS[g] || g,
                   }))}
                   onChange={(id) => onUpdateSetting('genre', id)}
                 />
                 <ToggleRow
-                  label="Rating on posters"
-                  summary="Show the IMDb yellow rating badge"
+                  label="Nota nos cartazes"
+                  summary="Mostra o selo amarelo de avaliação do IMDb"
                   checked={settings.ratingBadge}
                   onChange={(v) => onUpdateSetting('ratingBadge', v)}
                 />
                 <ToggleRow
-                  label="Movies and Shows tabs"
-                  summary="Separate Movies & Shows tabs in the top bar"
+                  label="Abas Filmes e Séries"
+                  summary="Exibe abas separadas de Filmes e Séries na barra superior"
                   checked={settings.typeTabs}
                   onChange={(v) => onUpdateSetting('typeTabs', v)}
                 />
                 <ChoiceRow
-                  label="Poster size"
+                  label="Tamanho dos cartazes"
                   value={settings.posterSize}
                   options={[
-                    { id: 'small', label: 'Small' },
-                    { id: 'medium', label: 'Medium' },
-                    { id: 'large', label: 'Large' },
+                    { id: 'small', label: 'Pequeno' },
+                    { id: 'medium', label: 'Médio' },
+                    { id: 'large', label: 'Grande' },
                   ]}
                   onChange={(id) =>
                     onUpdateSetting('posterSize', id as FlixSettings['posterSize'])
                   }
                 />
                 <ToggleRow
-                  label="Backdrop preview"
-                  summary="Show the focused title's artwork behind the rows"
+                  label="Prévia do plano de fundo"
+                  summary="Mostra a arte do título selecionado atrás das fileiras"
                   checked={settings.backdrop}
                   onChange={(v) => onUpdateSetting('backdrop', v)}
                 />
                 <ToggleRow
-                  label="Play trailers"
-                  summary="Plays behind the preview when a poster stays selected"
+                  label="Reproduzir trailers"
+                  summary="Reproduz o trailer ao fundo quando um cartaz fica selecionado"
                   checked={settings.trailers}
                   onChange={(v) => onUpdateSetting('trailers', v)}
                 />
                 <ChoiceRow
-                  label="Trailer starts after"
+                  label="Iniciar trailer após"
                   value={String(settings.trailerDelay)}
                   options={[
                     { id: '1', label: '1s' },
@@ -860,8 +875,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(id) => onUpdateSetting('trailerDelay', Number(id))}
                 />
                 <ToggleRow
-                  label="Trailer sound"
-                  summary="Off keeps background trailers silent"
+                  label="Som do trailer"
+                  summary="Desativado mantém os trailers de fundo no mudo"
                   checked={settings.trailerSound}
                   onChange={(v) => onUpdateSetting('trailerSound', v)}
                 />
@@ -871,7 +886,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     onClick={onUnhideAllTitles}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/8 hover:bg-white/15 text-xs font-medium text-white text-left transition"
                   >
-                    Restore {hiddenTitleCount} hidden title{hiddenTitleCount === 1 ? '' : 's'}
+                    Restaurar {hiddenTitleCount} título{hiddenTitleCount === 1 ? '' : 's'} oculto{hiddenTitleCount === 1 ? '' : 's'}
                   </button>
                 )}
               </>
@@ -881,17 +896,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {section === 'tv' && (
               <>
                 <ToggleRow
-                  label="TV tab"
-                  summary="Show the Live TV guide tab with EPG progress bars"
+                  label="Aba TV ao vivo"
+                  summary="Mostra o guia de TV ao vivo com grade EPG e barras de progresso"
                   checked={settings.liveTv}
                   onChange={(v) => onUpdateSetting('liveTv', v)}
                 />
                 <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5">
                   <div>
-                    <p className="text-sm font-semibold text-white">IPTV M3U Playlist</p>
+                    <p className="text-sm font-semibold text-white">Lista IPTV M3U</p>
                     <p className="text-[11px] text-white/55">
-                      Load channels from any public HTTPS <code className="text-white/80">.m3u</code> or{' '}
-                      <code className="text-white/80">.m3u8</code> playlist URL, or leave blank for built-in channels.
+                      Carregue canais e VOD de qualquer URL pública <code className="text-white/80">.m3u</code> ou{' '}
+                      <code className="text-white/80">.m3u8</code>, ou deixe em branco para usar os canais integrados.
                     </p>
                   </div>
                   <form onSubmit={handleLoadM3u} className="space-y-2">
@@ -899,7 +914,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       type="text"
                       value={playlistInput}
                       onChange={(e) => setPlaylistInput(e.target.value)}
-                      placeholder="https://example.com/playlist.m3u"
+                      placeholder="https://exemplo.com/lista.m3u"
                       className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-sky-400"
                     />
                     <div className="flex items-center gap-2">
@@ -908,7 +923,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         disabled={m3uBusy}
                         className="px-3.5 py-1.5 rounded-lg bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 disabled:opacity-50"
                       >
-                        {m3uBusy ? 'Loading...' : 'Load playlist'}
+                        {m3uBusy ? 'Carregando...' : 'Carregar lista'}
                       </button>
                       {m3uUrl && (
                         <button
@@ -916,11 +931,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           onClick={() => {
                             setPlaylistInput('');
                             onSetCustomPlaylist('', []);
-                            setM3uStatus('Restored built-in channels.');
+                            setM3uStatus('Canais integrados restaurados.');
                           }}
                           className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-xs text-white"
                         >
-                          Use defaults
+                          Usar padrão
                         </button>
                       )}
                     </div>
@@ -934,7 +949,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     onClick={onUnhideAllChannels}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/8 hover:bg-white/15 text-xs font-medium text-white text-left transition"
                   >
-                    Restore {hiddenChannelCount} hidden channel{hiddenChannelCount === 1 ? '' : 's'}
+                    Restaurar {hiddenChannelCount} cana{hiddenChannelCount === 1 ? 'l' : 'is'} oculto{hiddenChannelCount === 1 ? '' : 's'}
                   </button>
                 )}
               </>
@@ -944,59 +959,59 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {section === 'clock' && (
               <>
                 <ChoiceRow
-                  label="Clock style"
+                  label="Estilo do relógio"
                   value={settings.clockStyle}
                   options={[
                     { id: 'duo', label: 'Duo' },
-                    { id: 'thin', label: 'Thin' },
-                    { id: 'bold', label: 'Bold' },
+                    { id: 'thin', label: 'Fino' },
+                    { id: 'bold', label: 'Negrito' },
                   ]}
                   onChange={(id) =>
                     onUpdateSetting('clockStyle', id as FlixSettings['clockStyle'])
                   }
                 />
                 <ChoiceRow
-                  label="Time format"
+                  label="Formato da hora"
                   value={settings.clockFormat}
                   options={[
-                    { id: 'system', label: 'System (24h)' },
-                    { id: '12', label: '12-hour' },
-                    { id: '24', label: '24-hour' },
+                    { id: 'system', label: 'Sistema (24h)' },
+                    { id: '12', label: '12 horas' },
+                    { id: '24', label: '24 horas' },
                   ]}
                   onChange={(id) =>
                     onUpdateSetting('clockFormat', id as FlixSettings['clockFormat'])
                   }
                 />
                 <ToggleRow
-                  label="Greeting"
+                  label="Saudação"
                   checked={settings.greeting}
                   onChange={(v) => onUpdateSetting('greeting', v)}
                 />
                 <ToggleRow
-                  label="Date"
+                  label="Data"
                   checked={settings.date}
                   onChange={(v) => onUpdateSetting('date', v)}
                 />
                 <ToggleRow
-                  label="Sunrise & sunset arc"
-                  summary="Live solar curve next to the clock"
+                  label="Arco do nascer e pôr do sol"
+                  summary="Curva solar ao vivo ao lado do relógio"
                   checked={settings.sunArc}
                   onChange={(v) => onUpdateSetting('sunArc', v)}
                 />
                 <ToggleRow
-                  label="Weather"
-                  summary="Chip at the top right via Open-Meteo"
+                  label="Clima"
+                  summary="Indicador no canto superior direito via Open-Meteo"
                   checked={settings.weather}
                   onChange={(v) => onUpdateSetting('weather', v)}
                 />
                 <ToggleRow
-                  label="3-day forecast"
-                  summary="Hover or click the weather chip to expand"
+                  label="Previsão estendida"
+                  summary="Passe o mouse ou clique no clima para expandir"
                   checked={settings.forecast}
                   onChange={(v) => onUpdateSetting('forecast', v)}
                 />
                 <ChoiceRow
-                  label="Temperature units"
+                  label="Unidade de temperatura"
                   value={settings.units}
                   options={[
                     { id: 'c', label: 'Celsius (°C)' },
@@ -1010,7 +1025,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium text-white flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-sky-300" />
-                      Weather city
+                      Cidade do clima
                     </p>
                     {settings.weatherCity && (
                       <button
@@ -1021,7 +1036,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         }}
                         className="text-[11px] text-sky-300 hover:underline"
                       >
-                        Auto-detect
+                        Detectar automaticamente
                       </button>
                     )}
                   </div>
@@ -1029,11 +1044,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     type="text"
                     value={cityQuery}
                     onChange={(e) => setCityQuery(e.target.value)}
-                    placeholder="Type a city name (leave blank to auto-detect)..."
+                    placeholder="Digite o nome de uma cidade (vazio para detectar automaticamente)..."
                     className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-sky-400"
                   />
                   {citySearching && (
-                    <p className="text-[11px] text-white/50">Searching cities...</p>
+                    <p className="text-[11px] text-white/50">Buscando cidades...</p>
                   )}
                   {cityResults.length > 0 && (
                     <div className="space-y-1 pt-1">
@@ -1063,9 +1078,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <>
                 <div className="flex items-center justify-between px-1 pb-1">
                   <div>
-                    <p className="text-sm font-semibold text-white">Background</p>
+                    <p className="text-sm font-semibold text-white">Plano de fundo</p>
                     <p className="text-[11px] text-white/55">
-                      Bing Photo Archive & Apple TV / Fire TV Aerial Videos
+                      Acervo de fotos Bing e vídeos aéreos Apple TV / Fire TV
                     </p>
                   </div>
                   <button
@@ -1074,14 +1089,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/22 text-xs font-medium text-white transition"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    Next scene
+                    Próxima cena
                   </button>
                 </div>
 
                 {(['Photos', 'Aerial Videos', 'Minimal'] as const).map((group) => (
                   <div key={group} className="space-y-2 pt-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50 px-1">
-                      {group}
+                      {WALLPAPER_GROUP_LABELS[group] || group}
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                       {WALLPAPER_CATEGORIES.filter((w) => w.group === group).map((cat) => {
@@ -1116,31 +1131,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                 <div className="pt-2 space-y-2.5">
                   <ToggleRow
-                    label="Shuffle scenes"
+                    label="Alternar cenas automaticamente"
                     checked={settings.shuffle}
                     onChange={(v) => onUpdateSetting('shuffle', v)}
                   />
                   <ChoiceRow
-                    label="Background dimming"
+                    label="Escurecimento do fundo"
                     value={settings.dim}
                     options={[
-                      { id: 'low', label: 'Low' },
-                      { id: 'medium', label: 'Medium' },
-                      { id: 'high', label: 'High' },
+                      { id: 'low', label: 'Baixo' },
+                      { id: 'medium', label: 'Médio' },
+                      { id: 'high', label: 'Alto' },
                     ]}
                     onChange={(id) => onUpdateSetting('dim', id as FlixSettings['dim'])}
                   />
                   <ToggleRow
-                    label="Scene name"
-                    summary="Show location title in the corner during Scenery Mode"
+                    label="Nome da cena"
+                    summary="Exibe o nome do local no canto durante o Modo Paisagem"
                     checked={settings.sceneName}
                     onChange={(v) => onUpdateSetting('sceneName', v)}
                   />
                   <ChoiceRow
-                    label="Fade to scenery after"
+                    label="Ativar Modo Paisagem após"
                     value={settings.idle}
                     options={[
-                      { id: 'off', label: 'Never' },
+                      { id: 'off', label: 'Nunca' },
                       { id: '30', label: '30s' },
                       { id: '60', label: '1 min' },
                       { id: '120', label: '2 min' },
@@ -1319,9 +1334,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
                   <div>
-                    <p className="text-sm font-semibold text-white">Backup & Restore</p>
+                    <p className="text-sm font-semibold text-white">Backup e Restauração</p>
                     <p className="text-[11px] text-white/55 mt-0.5">
-                      Save every setting, favourite app order, and addon row to a JSON file, or restore a previous backup.
+                      Salve todas as configurações, ordem dos aplicativos favoritos e fileiras de addons em um arquivo JSON ou restaure um backup anterior.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1331,7 +1346,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 transition"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Back up settings
+                      Fazer backup
                     </button>
                     <button
                       type="button"
@@ -1339,7 +1354,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-medium transition"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      Restore settings
+                      Restaurar backup
                     </button>
                     <input
                       ref={fileInputRef}
@@ -1356,22 +1371,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2 text-xs text-white/70">
                   <p className="font-semibold text-white">Fontes de Dados Integradas</p>
-                  <p>• Saimo Live TV & VOD (IPTV 408+ canais, Filmes/Séries Dub/Leg, EPG XMLTV)</p>
-                  <p>• Cinemeta & Stremio Addon Protocol para catálogos e trailers</p>
-                  <p>• Tuya / Smart Life QR Code & LAN UDP para Casa Inteligente</p>
-                  <p>• Radio-Browser, ESPN Soccer API, RSS G1/GE/BBC & Open-Meteo 7 dias</p>
+                  <p>• Catálogo IPTV & TV ao Vivo (408+ canais, Filmes/Séries Dub/Leg, EPG XMLTV)</p>
+                  <p>• API Filmes/Séries (Cinemeta & Addons) com verificação automática no catálogo IPTV</p>
+                  <p>• Tuya / Smart Life (QR Code e LAN UDP) para Casa Inteligente</p>
+                  <p>• Radio-Browser, ESPN Futebol ao Vivo, RSS G1/GE/BBC e Open-Meteo 7 dias</p>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => {
                     onResetAll();
-                    setBackupFeedback('All settings reset to Flix Launcher defaults.');
+                    setBackupFeedback('Todas as configurações foram restauradas para o padrão.');
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-xs font-medium border border-rose-400/25 transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset all settings to defaults
+                  Redefinir todas as configurações
                 </button>
               </div>
             )}

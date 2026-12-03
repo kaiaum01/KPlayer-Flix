@@ -261,6 +261,16 @@ export function parseM3uContent(content: string, listName: string): SaimoChannel
 }
 
 // --- 2. Saimo VOD Movies & Series ---
+export interface VodMatchEntry {
+  title: string;
+  type: 'movie' | 'series';
+  letter: string;
+  year: string | null;
+  poster: string | null;
+  source: 'saimo' | 'm3u';
+  streamUrl?: string;
+}
+
 interface VodIndexState {
   bases: Map<string, string>;
   letters: Array<{ letter: string; movies: number; series: number }>;
@@ -268,6 +278,8 @@ interface VodIndexState {
   posterByKey: Map<string, string>;
   specialCats: Map<string, Array<{ type: 'movie' | 'series'; title: string }>>;
   genres: Map<string, Array<{ type: 'movie' | 'series'; title: string }>>;
+  movieLookup: Map<string, VodMatchEntry[]>;
+  seriesLookup: Map<string, VodMatchEntry[]>;
   expires: number;
 }
 
@@ -431,6 +443,59 @@ export async function getVodIndex(forceRefresh = false): Promise<VodIndexState> 
     }
   }
 
+  const movieLookup = new Map<string, VodMatchEntry[]>();
+  const seriesLookup = new Map<string, VodMatchEntry[]>();
+  const seenEntries = new Set<string>();
+
+  const registerVodEntry = (
+    type: 'movie' | 'series',
+    title: string,
+    letterHint?: string,
+    yearHint?: string | null,
+    posterHint?: string | null
+  ) => {
+    const clean = title.trim();
+    if (!clean) return;
+    const dedupeKey = `${type}:${clean.toLowerCase()}`;
+    if (seenEntries.has(dedupeKey)) return;
+    seenEntries.add(dedupeKey);
+
+    const yearMatch = clean.match(/\((\d{4})\)\s*$/);
+    const year = yearHint || (yearMatch ? yearMatch[1] : null);
+    const letter = letterHint || firstLetterOf(clean);
+    const poster = posterHint ?? posterByKey.get(`${type}:${clean.toLowerCase()}`) ?? null;
+    const entry: VodMatchEntry = {
+      title: clean,
+      type,
+      letter,
+      year,
+      poster,
+      source: 'saimo',
+    };
+    const norm = normalizeVodTitle(clean);
+    if (!norm) return;
+    const targetMap = type === 'series' ? seriesLookup : movieLookup;
+    const arr = targetMap.get(norm) || [];
+    arr.push(entry);
+    targetMap.set(norm, arr);
+  };
+
+  for (const shelf of shelves) {
+    for (const item of shelf.items) {
+      registerVodEntry(item.type, item.title, item.letter, item.year, item.poster);
+    }
+  }
+  for (const list of specialCats.values()) {
+    for (const item of list) {
+      registerVodEntry(item.type, item.title);
+    }
+  }
+  for (const list of genres.values()) {
+    for (const item of list) {
+      registerVodEntry(item.type, item.title);
+    }
+  }
+
   vodIndexCache = {
     bases,
     letters,
@@ -438,6 +503,8 @@ export async function getVodIndex(forceRefresh = false): Promise<VodIndexState> 
     posterByKey,
     specialCats,
     genres,
+    movieLookup,
+    seriesLookup,
     expires: Date.now() + 60 * 60 * 1000,
   };
   return vodIndexCache;
@@ -527,8 +594,11 @@ export async function resolveMovieSources(
   const target = title.toLowerCase();
   const exact = list.find((m) => m.title.toLowerCase() === target);
   if (exact?.sources) return exact.sources;
+  const targetNorm = normalizeVodTitle(title);
   const fuzzy = list.find(
-    (m) => m.title.toLowerCase().replace(/\s*\(\d{4}\)$/, '') === target.replace(/\s*\(\d{4}\)$/, '')
+    (m) =>
+      m.title.toLowerCase().replace(/\s*\(\d{4}\)$/, '') === target.replace(/\s*\(\d{4}\)$/, '') ||
+      normalizeVodTitle(m.title) === targetNorm
   );
   return fuzzy?.sources || { dub: [], leg: [] };
 }
@@ -540,15 +610,18 @@ export async function getSeriesEpisodes(
 ): Promise<VodEpisode[]> {
   const slug = letterHint ? letterSlug(letterHint) : letterSlug(firstLetterOf(title));
   let shard = shardHint;
+  const target = title.toLowerCase();
+  const targetNorm = normalizeVodTitle(title);
+
   if (shard == null || Number.isNaN(shard)) {
     const list = await getVodSeriesByLetter(slug).catch(() => []);
-    const target = title.toLowerCase();
     const hit =
       list.find((s) => s.title.toLowerCase() === target) ||
       list.find(
         (s) =>
           s.title.toLowerCase().replace(/\s*\(\d{4}\)$/, '') ===
-          target.replace(/\s*\(\d{4}\)$/, '')
+            target.replace(/\s*\(\d{4}\)$/, '') ||
+          normalizeVodTitle(s.title) === targetNorm
       );
     shard = hit?.shard ?? 0;
   }
@@ -568,6 +641,10 @@ export async function getSeriesEpisodes(
           a.season !== b.season ? a.season - b.season : a.episode - b.episode
         );
         map.set(currentKey, eps);
+        const normKey = normalizeVodTitle(currentKey);
+        if (normKey && !map.has(`norm:${normKey}`)) {
+          map.set(`norm:${normKey}`, eps);
+        }
       }
     };
 
@@ -576,7 +653,8 @@ export async function getSeriesEpisodes(
       if (!line) continue;
       if (line.startsWith('@')) {
         flush();
-        currentKey = line.slice(1).trim().toLowerCase();
+        // Series shard headers use "@Title\tYear" — strip the tab & year!
+        currentKey = line.slice(1).split('\t')[0].trim().toLowerCase();
         epIndex = new Map();
         continue;
       }
@@ -599,14 +677,185 @@ export async function getSeriesEpisodes(
     shardEpisodesCache.set(cacheKey, cached);
   }
 
-  const key = title.toLowerCase();
-  const direct = cached.map.get(key);
+  const direct = cached.map.get(target);
   if (direct) return direct;
-  const clean = key.replace(/\s*\(\d{4}\)$/, '');
+  const byNorm = cached.map.get(`norm:${targetNorm}`);
+  if (byNorm) return byNorm;
+  const clean = target.replace(/\s*\(\d{4}\)$/, '');
   for (const [k, eps] of cached.map.entries()) {
+    if (k.startsWith('norm:')) continue;
     if (k.replace(/\s*\(\d{4}\)$/, '') === clean) return eps;
   }
   return [];
+}
+
+export function normalizeVodTitle(raw: string): string {
+  return raw
+    .replace(/\s*[\(\[]\d{4}[\)\]]\s*$/g, '')
+    .replace(/\s*\((?:dublado|legendado|nacional|hd|fhd|4k|uhd|cam|dual)\)/gi, '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' e ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildTitleVariants(candidates: string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'string') continue;
+    const norm = normalizeVodTitle(raw);
+    if (norm.length >= 2) out.add(norm);
+    const noArticle = norm.replace(/^(o|a|os|as|um|uma|the|an|a)\s+/i, '').trim();
+    if (noArticle.length >= 3) out.add(noArticle);
+    const colonParts = raw.split(/[:–—-]/);
+    if (colonParts.length > 1) {
+      const mainPart = normalizeVodTitle(colonParts[0]);
+      if (mainPart.length >= 4) out.add(mainPart);
+    }
+  }
+  return Array.from(out);
+}
+
+function pickBestEntry(entries: VodMatchEntry[], year?: string | null): VodMatchEntry {
+  if (!year || entries.length === 1) return entries[0];
+  const exactYear = entries.find((e) => e.year === year);
+  if (exactYear) return exactYear;
+  const targetY = Number(year);
+  if (!Number.isNaN(targetY)) {
+    const closeYear = entries.find((e) => e.year && Math.abs(Number(e.year) - targetY) <= 1);
+    if (closeYear) return closeYear;
+  }
+  return entries[0];
+}
+
+export function matchTitleInVodIndex(
+  idx: VodIndexState | null,
+  candidates: string[],
+  type: 'movie' | 'series',
+  year?: string | null,
+  userChannels: SaimoChannel[] = []
+): VodMatchEntry | null {
+  const variants = buildTitleVariants(candidates);
+  if (variants.length === 0) return null;
+
+  // 1. Check user-uploaded M3U playlists first
+  if (userChannels.length > 0) {
+    for (const ch of userChannels) {
+      const normCh = normalizeVodTitle(ch.name);
+      if (!normCh || normCh.length < 3) continue;
+      if (variants.includes(normCh)) {
+        return {
+          title: ch.name,
+          type,
+          letter: firstLetterOf(ch.name),
+          year: year || null,
+          poster: ch.logo,
+          source: 'm3u',
+          streamUrl: ch.sources[0]?.url,
+        };
+      }
+    }
+  }
+
+  if (!idx) return null;
+
+  // 2. Check Saimo VOD in-memory index
+  const map = type === 'series' ? idx.seriesLookup : idx.movieLookup;
+  for (const v of variants) {
+    const hits = map.get(v);
+    if (hits && hits.length > 0) {
+      return pickBestEntry(hits, year);
+    }
+  }
+
+  return null;
+}
+
+export async function deepMatchInIptvCatalog(params: {
+  candidates: string[];
+  type: 'movie' | 'series';
+  year?: string | null;
+  userChannels?: SaimoChannel[];
+}): Promise<{
+  found: boolean;
+  match: VodMatchEntry | null;
+  sources?: { dub: string[]; leg: string[] };
+  episodes?: VodEpisode[];
+}> {
+  const idx = await getVodIndex().catch(() => null);
+  const cleanCandidates = params.candidates.filter((c) => typeof c === 'string' && c.trim().length > 0);
+  if (cleanCandidates.length === 0) return { found: false, match: null };
+
+  let match = matchTitleInVodIndex(
+    idx,
+    cleanCandidates,
+    params.type,
+    params.year,
+    params.userChannels || []
+  );
+
+  // If not in VodIndex, inspect the exact A-Z shard files for each candidate's initial letter
+  if (!match) {
+    const variants = buildTitleVariants(cleanCandidates);
+    const letters = Array.from(new Set(cleanCandidates.map((c) => firstLetterOf(c)))).slice(0, 3);
+    for (const letter of letters) {
+      const list =
+        params.type === 'series'
+          ? await getVodSeriesByLetter(letter).catch(() => [])
+          : await getVodMoviesByLetter(letter).catch(() => []);
+      const matchedItems = list.filter((item) => {
+        const norm = normalizeVodTitle(item.title);
+        if (variants.includes(norm)) return true;
+        if (params.year && item.year === params.year && norm.length >= 4) {
+          return variants.some((v) => v.length >= 4 && (norm.includes(v) || v.includes(norm)));
+        }
+        return false;
+      });
+      if (matchedItems.length > 0) {
+        const best =
+          (params.year && matchedItems.find((i) => i.year === params.year)) || matchedItems[0];
+        match = {
+          title: best.title,
+          type: params.type,
+          letter: best.letter,
+          year: best.year,
+          poster: best.poster,
+          source: 'saimo',
+        };
+        if (params.type === 'movie' && best.sources) {
+          const hasStreams = best.sources.dub.length > 0 || best.sources.leg.length > 0;
+          return { found: hasStreams, match: hasStreams ? match : null, sources: best.sources };
+        }
+        break;
+      }
+    }
+  }
+
+  if (!match) return { found: false, match: null };
+
+  if (match.source === 'm3u') {
+    return {
+      found: true,
+      match,
+      sources: match.streamUrl ? { dub: [match.streamUrl], leg: [] } : { dub: [], leg: [] },
+    };
+  }
+
+  if (params.type === 'movie') {
+    const sources = await resolveMovieSources(match.title, match.letter).catch(() => ({
+      dub: [],
+      leg: [],
+    }));
+    const hasStreams = sources.dub.length > 0 || sources.leg.length > 0;
+    return { found: hasStreams, match: hasStreams ? match : null, sources };
+  }
+
+  const episodes = await getSeriesEpisodes(match.title, match.letter).catch(() => []);
+  const hasEps = episodes.length > 0;
+  return { found: hasEps, match: hasEps ? match : null, episodes };
 }
 
 // --- 3. XMLTV EPG Background Cache ---

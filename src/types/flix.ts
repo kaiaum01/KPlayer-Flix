@@ -83,10 +83,22 @@ export interface AddonRow {
   extra: string;
 }
 
+export interface IptvMatchInfo {
+  found: boolean;
+  title: string;
+  type: 'movie' | 'series';
+  letter: string;
+  year: string | null;
+  poster: string | null;
+  source: 'saimo' | 'm3u';
+  streamUrl?: string;
+}
+
 export interface CatalogTitle {
   id: string;
   type: 'movie' | 'series' | string;
   name: string;
+  originalName?: string;
   poster: string | null;
   backdrop: string | null;
   logo: string | null;
@@ -96,6 +108,7 @@ export interface CatalogTitle {
   genres: string[];
   description: string | null;
   addonBase?: string;
+  iptvMatch?: IptvMatchInfo | null;
   progress?: number;
   episodeLabel?: string;
   season?: number;
@@ -108,6 +121,7 @@ export interface TitleMetaDetail {
   id: string;
   type: string;
   name: string | null;
+  originalName?: string | null;
   description: string | null;
   year: string | null;
   rating: string | null;

@@ -27,10 +27,9 @@ function formatTemp(celsius: number, units: 'c' | 'f'): string {
 }
 
 function getGreeting(hour: number): string {
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 17) return 'Good afternoon';
-  if (hour >= 17 && hour < 22) return 'Good evening';
-  return 'Good night';
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
 }
 
 const SunArc: React.FC<{ sunrise: string | null; sunset: string | null }> = ({
@@ -92,7 +91,7 @@ const SunArc: React.FC<{ sunrise: string | null; sunset: string | null }> = ({
   const dotColor = arcData.daytime ? '#FFD27A' : '#CFE3FF';
 
   return (
-    <div className="hidden xl:flex flex-col justify-center ml-2 opacity-90" title="Today's sunrise & sunset">
+    <div className="hidden xl:flex flex-col justify-center ml-2 opacity-90" title="Nascer e pôr do sol hoje">
       <svg width="124" height="34" viewBox="0 0 124 34" className="overflow-visible">
         <defs>
           <radialGradient id="sunGlow">
@@ -156,10 +155,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const ampm = is12h ? (rawHour >= 12 ? 'PM' : 'AM') : '';
 
   const dateLine = useMemo(() => {
-    const weekday = now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+    const weekday = now.toLocaleDateString('pt-BR', { weekday: 'long' }).toUpperCase();
     const day = now.getDate();
-    const month = now.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
-    return `${weekday}  ·  ${day} ${month}`;
+    const month = now.toLocaleDateString('pt-BR', { month: 'long' }).toUpperCase();
+    return `${weekday}  ·  ${day} DE ${month}`;
   }, [now]);
 
   const greeting = getGreeting(rawHour);
@@ -172,7 +171,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       : 'linear-gradient(180deg, #FFFFFF 0%, #A9DCFF 100%)';
 
   const tabs: Array<{ id: NavTab; label: string }> = [
-    { id: 'home', label: 'Home' },
+    { id: 'home', label: 'Início' },
     ...(settings.typeTabs
       ? [
           { id: 'movies' as NavTab, label: 'Filmes' },
@@ -183,7 +182,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     { id: 'radio', label: 'Rádio' },
     { id: 'sports', label: 'Esportes' },
     { id: 'news', label: 'Notícias' },
-    { id: 'smart', label: 'Smart' },
+    { id: 'smart', label: 'Casa Smart' },
     { id: 'apps', label: 'Apps' },
   ];
 
@@ -200,7 +199,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           className="flex items-baseline leading-none tracking-tight select-none cursor-pointer"
           onClick={onTriggerScenery}
-          title="Click to enter Scenery Mode"
+          title="Clique para entrar no Modo Paisagem"
         >
           <span className={`text-[36px] lg:text-[42px] text-white drop-shadow ${hourWeight}`}>
             {hoursStr}
@@ -245,7 +244,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Center: Floating Glass Navigation Pill */}
       <nav
-        aria-label="Primary sections"
+        aria-label="Seções principais"
         className="flex items-center gap-0.5 px-1.5 py-1 backdrop-blur-md transition-all duration-300 max-w-full overflow-x-auto no-scrollbar"
         style={{
           backgroundColor: 'rgba(0, 0, 0, 0.38)',
@@ -257,7 +256,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenProfiles}
-          title={`Profile: ${profile.name}`}
+          title={`Perfil: ${profile.name}`}
           className="w-8 h-8 rounded-full overflow-hidden border border-white/25 hover:border-white focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] transition-transform hover:scale-105 mr-0.5 shrink-0"
         >
           <img src={profile.avatar} alt={profile.name} className="w-full h-full object-cover" />
@@ -267,7 +266,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          title="Search titles & apps (/)"
+          title="Buscar filmes, séries e apps (/)"
           className="w-8 h-8 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF] transition shrink-0"
         >
           <Search className="w-4 h-4" />
@@ -385,11 +384,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onTriggerScenery}
-            title="Scenery Mode"
+            title="Modo Paisagem"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs text-white/80 hover:text-white bg-black/35 border border-white/15 backdrop-blur-md transition"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Scenery</span>
+            <span>Paisagem</span>
           </button>
         )}
       </div>

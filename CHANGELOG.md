@@ -2,6 +2,13 @@
 
 Todas as alterações relevantes do **Flix Launcher** serão documentadas neste arquivo.
 
+## [v0.0.2] — PT-BR Completo, Cruzamento Filmes/IPTV e APK Android TV
+
+### Adicionado & Melhorado
+- **Interface 100% em Português do Brasil (PT-BR)**: tradução completa da tela inicial, configurações, busca, menus de contexto, gêneros, papéis de parede, perfis, modais e títulos de filmes/séries da API.
+- **API de Filmes & Séries integrada ao Catálogo IPTV**: cada filme e série retornado pelo Cinemeta/Stremio é verificado automaticamente no catálogo IPTV (Saimo VOD + listas M3U do usuário), exibindo selo **`IPTV`** / **`Disponível no IPTV`**, filtro **`Somente disponíveis no IPTV`** e reprodução direta (Dublado, Legendado e Episódios) no player interno.
+- **APK Android TV v0.0.2**: atualização da versão para `0.0.2` (`versionCode` 2) com auto-update apontando para `kaiaum01/KPlayer-Flix` (`FlixLauncher-TV-v0.0.2.apk`).
+
 ## [v0.0.1] — Release Inicial
 
 ### Adicionado

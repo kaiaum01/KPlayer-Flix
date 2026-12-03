@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             setText(getConfiguredServerUrl())
         }
         val repoInput = EditText(this).apply {
-            hint = "Repositório GitHub (ex: seu-usuario/flix-launcher)"
+            hint = "Repositório GitHub (ex: kaiaum01/KPlayer-Flix)"
             setText(getConfiguredGithubRepo())
         }
         layout.addView(serverInput)

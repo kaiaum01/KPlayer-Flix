@@ -121,7 +121,7 @@ export const BackgroundStage: React.FC<BackgroundStageProps> = ({
         <div className="absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-700">
           <iframe
             key={`${trailerYtId}-${trailerSound ? 'unmuted' : 'muted'}`}
-            title="Trailer preview"
+            title="Prévia do trailer"
             src={`https://www.youtube.com/embed/${trailerYtId}?autoplay=1&mute=${
               trailerSound ? 0 : 1
             }&controls=0&modestbranding=1&rel=0&showinfo=0&loop=1&playlist=${trailerYtId}&iv_load_policy=3`}
@@ -153,7 +153,7 @@ export const BackgroundStage: React.FC<BackgroundStageProps> = ({
       {/* Subtle hint in idle scenery mode */}
       {isIdleScenery && (
         <div className="fixed bottom-5 left-7 z-40 text-[11px] text-white/55 pointer-events-none">
-          Press any key or click to return to Flix Launcher
+          Pressione qualquer tecla ou clique para voltar ao Flix Launcher
         </div>
       )}
     </div>

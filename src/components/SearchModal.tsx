@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, X, Loader2 } from 'lucide-react';
+import { Search, X, Loader2, Tv } from 'lucide-react';
 import type { CatalogTitle, TvApp } from '../types/flix';
 import { AppIconArt } from './AppIconArt';
 
@@ -85,7 +85,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search films, series, or apps on Cinemeta..."
+            placeholder="Buscar filmes, séries ou aplicativos..."
             className="flex-1 bg-transparent text-base sm:text-lg text-white placeholder-white/45 focus:outline-none"
           />
           {loading && <Loader2 className="w-5 h-5 text-sky-400 animate-spin" />}
@@ -95,7 +95,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               onClick={() => setQuery('')}
               className="text-xs text-white/60 hover:text-white px-2 py-1 rounded-lg hover:bg-white/10"
             >
-              Clear
+              Limpar
             </button>
           )}
           <button
@@ -111,14 +111,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         <div className="flex-1 overflow-y-auto no-scrollbar space-y-6">
           {!query.trim() && (
             <div className="text-center py-12 text-white/50 text-sm">
-              Type a movie, show, or app name — results load live from Cinemeta.
+              Digite o nome de um filme, série ou app — verifica automaticamente no catálogo IPTV.
             </div>
           )}
 
           {matchingApps.length > 0 && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-widest text-white/55 mb-3">
-                Apps
+                Aplicativos
               </h3>
               <div className="flex flex-wrap gap-3">
                 {matchingApps.map((app) => (
@@ -144,7 +144,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {movies.length > 0 && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-widest text-white/55 mb-3">
-                Movies
+                Filmes
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3.5">
                 {movies.map((item) => (
@@ -157,7 +157,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     }}
                     className="group text-left focus:outline-none"
                   >
-                    <div className="aspect-[2/3] rounded-xl overflow-hidden bg-white/8 border border-white/10 group-hover:ring-2 group-hover:ring-white transition">
+                    <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-white/8 border border-white/10 group-hover:ring-2 group-hover:ring-white transition">
                       {item.poster ? (
                         <img
                           src={item.poster}
@@ -168,6 +168,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         <div className="w-full h-full flex items-center justify-center p-2 text-xs text-white/60">
                           {item.name}
                         </div>
+                      )}
+                      {item.iptvMatch?.found && (
+                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/90 text-[#04120C] text-[9px] font-black shadow">
+                          <Tv className="w-2.5 h-2.5" />
+                          IPTV
+                        </span>
                       )}
                     </div>
                     <p className="mt-1.5 text-xs font-medium text-white truncate">{item.name}</p>
@@ -183,7 +189,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {series.length > 0 && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-widest text-white/55 mb-3">
-                Shows
+                Séries
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3.5">
                 {series.map((item) => (
@@ -196,7 +202,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     }}
                     className="group text-left focus:outline-none"
                   >
-                    <div className="aspect-[2/3] rounded-xl overflow-hidden bg-white/8 border border-white/10 group-hover:ring-2 group-hover:ring-white transition">
+                    <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-white/8 border border-white/10 group-hover:ring-2 group-hover:ring-white transition">
                       {item.poster ? (
                         <img
                           src={item.poster}
@@ -207,6 +213,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         <div className="w-full h-full flex items-center justify-center p-2 text-xs text-white/60">
                           {item.name}
                         </div>
+                      )}
+                      {item.iptvMatch?.found && (
+                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/90 text-[#04120C] text-[9px] font-black shadow">
+                          <Tv className="w-2.5 h-2.5" />
+                          IPTV
+                        </span>
                       )}
                     </div>
                     <p className="mt-1.5 text-xs font-medium text-white truncate">{item.name}</p>
@@ -221,7 +233,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
           {!loading && query.trim().length >= 2 && movies.length === 0 && series.length === 0 && matchingApps.length === 0 && (
             <div className="text-center py-12 text-white/55 text-sm">
-              No titles or apps found for “{query}”.
+              Nenhum título ou aplicativo encontrado para “{query}”.
             </div>
           )}
         </div>

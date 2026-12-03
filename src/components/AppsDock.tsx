@@ -11,6 +11,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import type { FlixSettings, ThemeTokens, TvApp } from '../types/flix';
+import { APP_CATEGORY_LABELS } from '../data/defaults';
 import { AppIconArt } from './AppIconArt';
 
 interface AppsDockProps {
@@ -100,7 +101,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
                     e.preventDefault();
                     setContextAppId((prev) => (prev === app.id ? null : app.id));
                   }}
-                  title={`${app.name} — Right-click for options`}
+                  title={`${app.name} — Botão direito para opções`}
                   className={`relative flex items-center justify-center overflow-hidden focus:outline-none ${motionClass} ${
                     isSelected && settings.motion !== 'none' ? 'scale-[1.08]' : 'scale-100'
                   }`}
@@ -160,7 +161,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
               >
                 <Grid2x2 className="w-7 h-7 text-white/95" />
                 {isBanner && (
-                  <span className="ml-2 text-sm font-semibold text-white">All apps</span>
+                  <span className="ml-2 text-sm font-semibold text-white">Todos os apps</span>
                 )}
               </button>
               {settings.labels !== 'never' && (
@@ -171,7 +172,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
                       : 'opacity-0'
                   }`}
                 >
-                  All apps
+                  Todos os apps
                 </span>
               )}
             </div>
@@ -183,7 +184,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
           <button
             type="button"
             onClick={onOpenInputs}
-            title="TV Inputs (HDMI / Sources)"
+            title="Entradas da TV (HDMI / Fontes)"
             className="w-10 h-10 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/28 text-white/90 hover:text-white border border-white/15 transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
           >
             <LogIn className="w-[18px] h-[18px]" />
@@ -191,7 +192,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
           <button
             type="button"
             onClick={onOpenNetwork}
-            title="Network & Phone Remote"
+            title="Rede e Controle"
             className="w-10 h-10 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/28 text-white/90 hover:text-white border border-white/15 transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
           >
             <Wifi className="w-[18px] h-[18px]" />
@@ -199,7 +200,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
           <button
             type="button"
             onClick={onOpenFlixSettings}
-            title="Flix Launcher Settings (S)"
+            title="Configurações do Flix Launcher (S)"
             className="w-10 h-10 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/28 text-white/90 hover:text-white border border-white/15 transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
           >
             <SlidersHorizontal className="w-[18px] h-[18px]" />
@@ -207,7 +208,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
           <button
             type="button"
             onClick={onOpenSystemInfo}
-            title="System & Keyboard Shortcuts"
+            title="Sistema e Atalhos de Teclado"
             className="w-10 h-10 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/28 text-white/90 hover:text-white border border-white/15 transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#5AA9FF]"
           >
             <Settings className="w-[18px] h-[18px]" />
@@ -228,7 +229,9 @@ export const AppsDock: React.FC<AppsDockProps> = ({
           >
             <div className="px-3 py-2 border-b border-white/10 mb-1.5">
               <p className="text-sm font-semibold text-white">{contextApp.name}</p>
-              <p className="text-[11px] text-white/60">{contextApp.category} · Dock options</p>
+              <p className="text-[11px] text-white/60">
+                {APP_CATEGORY_LABELS[contextApp.category] || contextApp.category} · Opções da barra
+              </p>
             </div>
             <button
               type="button"
@@ -239,7 +242,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-white hover:bg-white/12 transition"
             >
               <ExternalLink className="w-4 h-4 text-white/75" />
-              Open {contextApp.name}
+              Abrir {contextApp.name}
             </button>
             <button
               type="button"
@@ -247,7 +250,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-white hover:bg-white/12 transition"
             >
               <ArrowLeft className="w-4 h-4 text-white/75" />
-              Move left
+              Mover para a esquerda
             </button>
             <button
               type="button"
@@ -255,7 +258,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-white hover:bg-white/12 transition"
             >
               <ArrowRight className="w-4 h-4 text-white/75" />
-              Move right
+              Mover para a direita
             </button>
             <button
               type="button"
@@ -266,7 +269,7 @@ export const AppsDock: React.FC<AppsDockProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-rose-300 hover:bg-rose-500/15 transition"
             >
               <PinOff className="w-4 h-4" />
-              Remove from favourites
+              Remover dos favoritos
             </button>
           </div>
         </div>

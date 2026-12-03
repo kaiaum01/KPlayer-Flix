@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, EyeOff, Play, Info, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EyeOff, Play, Info, Trash2, Tv } from 'lucide-react';
 import type { CatalogTitle, FlixSettings, ThemeTokens } from '../types/flix';
 
 interface PosterRowProps {
@@ -71,7 +71,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
         <div className="hidden md:flex items-center gap-1.5 opacity-0 group-hover/row:opacity-100 transition-opacity">
           <button
             type="button"
-            aria-label="Scroll row left"
+            aria-label="Rolar fileira para a esquerda"
             onClick={() => scrollByAmount(-1)}
             className="w-7 h-7 rounded-full bg-white/12 hover:bg-white/25 text-white flex items-center justify-center transition"
           >
@@ -79,7 +79,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
           </button>
           <button
             type="button"
-            aria-label="Scroll row right"
+            aria-label="Rolar fileira para a direita"
             onClick={() => scrollByAmount(1)}
             className="w-7 h-7 rounded-full bg-white/12 hover:bg-white/25 text-white flex items-center justify-center transition"
           >
@@ -181,6 +181,17 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                       </div>
                     )}
 
+                    {/* IPTV Catalog Availability Badge (top-left) */}
+                    {item.iptvMatch?.found && !isContinueExpanded && (
+                      <div
+                        title="Disponível no catálogo IPTV"
+                        className="absolute top-2 left-2 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/90 text-[#04120C] text-[9.5px] font-black tracking-wide shadow-md"
+                      >
+                        <Tv className="w-2.5 h-2.5" />
+                        IPTV
+                      </div>
+                    )}
+
                     {/* IMDb Yellow Badge (top-right matching home.jpg & shows.webp) */}
                     {hasRating && !isContinueExpanded && (
                       <div className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-sm">
@@ -193,7 +204,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                       </div>
                     )}
 
-                    {/* Expanded Continue Watching Overlay (matching shows.webp!) */}
+                    {/* Expanded Continue Watching Overlay */}
                     {isContinueExpanded && (
                       <div
                         className="absolute inset-0 flex flex-col justify-end p-4"
@@ -209,7 +220,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                           {item.recentlyAdded && (
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300 shrink-0">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                              {item.episodeLabel || 'Recently added'}
+                              {item.episodeLabel || 'Adicionado recentemente'}
                             </span>
                           )}
                         </div>
@@ -224,7 +235,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                             />
                           </div>
                           <span className="text-[11px] font-medium text-white/80 shrink-0 tabular-nums">
-                            {item.minutesLeft ? `${item.minutesLeft}m left` : `${pct}% watched`}
+                            {item.minutesLeft ? `${item.minutesLeft} min restantes` : `${pct}% assistido`}
                           </span>
                         </div>
                       </div>
@@ -284,7 +295,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
             <div className="px-3 py-2 border-b border-white/10 mb-1.5">
               <p className="text-sm font-semibold text-white truncate">{menuItem.name}</p>
               <p className="text-[11px] text-white/60">
-                {menuItem.year || ''} · {menuItem.type === 'series' ? 'Series' : 'Film'}
+                {menuItem.year || ''} · {menuItem.type === 'series' ? 'Série' : 'Filme'}
               </p>
             </div>
             <button
@@ -296,7 +307,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-white hover:bg-white/12 transition"
             >
               <Play className="w-4 h-4 text-white/80" />
-              Play in Nuvio / Trailer
+              {menuItem.iptvMatch?.found ? 'Assistir no IPTV / Trailer' : 'Assistir / Trailer'}
             </button>
             <button
               type="button"
@@ -307,7 +318,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-white hover:bg-white/12 transition"
             >
               <Info className="w-4 h-4 text-white/80" />
-              Details & episodes
+              Detalhes e episódios
             </button>
             {variant === 'continue' && onRemoveContinue && (
               <button
@@ -319,7 +330,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-amber-300 hover:bg-amber-500/15 transition"
               >
                 <Trash2 className="w-4 h-4" />
-                Remove from Continue watching
+                Remover de Continuar assistindo
               </button>
             )}
             {onHideTitle && (
@@ -332,7 +343,7 @@ export const PosterRow: React.FC<PosterRowProps> = ({
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-rose-300 hover:bg-rose-500/15 transition"
               >
                 <EyeOff className="w-4 h-4" />
-                Hide title
+                Ocultar título
               </button>
             )}
           </div>

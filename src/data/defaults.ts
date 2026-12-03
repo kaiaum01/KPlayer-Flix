@@ -24,7 +24,7 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
   },
   glass: {
     id: 'glass',
-    label: 'Glass',
+    label: 'Vidro',
     accent: '#F5F5F7',
     focus: '#8EC5FF',
     panelBg: 'rgba(255, 255, 255, 0.18)',
@@ -34,7 +34,7 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
   },
   midnight: {
     id: 'midnight',
-    label: 'Midnight',
+    label: 'Meia-noite',
     accent: '#8B5CF6',
     focus: '#A78BFA',
     panelBg: 'rgba(20, 11, 46, 0.42)',
@@ -44,7 +44,7 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
   },
   minimal: {
     id: 'minimal',
-    label: 'Minimal',
+    label: 'Minimalista',
     accent: '#B8BCC4',
     focus: '#E5E7EB',
     panelBg: 'rgba(0, 0, 0, 0.22)',
@@ -101,7 +101,7 @@ export const DEFAULT_ADDON_ROWS: AddonRow[] = [
     addonName: 'Cinemeta',
     type: 'movie',
     catalogId: 'top',
-    title: 'Popular movies',
+    title: 'Filmes populares',
     enabled: true,
     supportsGenre: true,
     extra: '',
@@ -111,7 +111,7 @@ export const DEFAULT_ADDON_ROWS: AddonRow[] = [
     addonName: 'Cinemeta',
     type: 'series',
     catalogId: 'top',
-    title: 'Popular series',
+    title: 'Séries populares',
     enabled: true,
     supportsGenre: true,
     extra: '',
@@ -121,7 +121,7 @@ export const DEFAULT_ADDON_ROWS: AddonRow[] = [
     addonName: 'Cinemeta',
     type: 'movie',
     catalogId: 'imdbRating',
-    title: 'Featured movies',
+    title: 'Filmes em destaque',
     enabled: true,
     supportsGenre: true,
     extra: '',
@@ -131,7 +131,7 @@ export const DEFAULT_ADDON_ROWS: AddonRow[] = [
     addonName: 'Cinemeta',
     type: 'series',
     catalogId: 'imdbRating',
-    title: 'Top rated series',
+    title: 'Séries mais bem avaliadas',
     enabled: true,
     supportsGenre: true,
     extra: '',
@@ -152,6 +152,36 @@ export const GENRES = [
   'Family',
 ];
 
+export const GENRE_LABELS: Record<string, string> = {
+  all: 'Todos os gêneros',
+  Action: 'Ação',
+  Comedy: 'Comédia',
+  Drama: 'Drama',
+  Thriller: 'Suspense',
+  Horror: 'Terror',
+  Romance: 'Romance',
+  'Sci-Fi': 'Ficção Científica',
+  Animation: 'Animação',
+  Crime: 'Crime',
+  Family: 'Família',
+};
+
+export const APP_CATEGORY_LABELS: Record<string, string> = {
+  All: 'Todos',
+  Streaming: 'Streaming',
+  'Live TV': 'TV ao Vivo',
+  Media: 'Mídia',
+  Music: 'Música',
+  Games: 'Jogos',
+  Utility: 'Utilitários',
+};
+
+export const WALLPAPER_GROUP_LABELS: Record<string, string> = {
+  Photos: 'Fotos',
+  'Aerial Videos': 'Vídeos Aéreos',
+  Minimal: 'Minimalista',
+};
+
 export const DEFAULT_APPS: TvApp[] = [
   {
     id: 'nuvio',
@@ -161,7 +191,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #0D111C 0%, #1C1036 60%, #2F1558 100%)',
     shortMark: 'nuvio',
     url: 'https://nuvio.tv',
-    description: 'Open streams, Stremio addons, and synced Continue Watching.',
+    description: 'Streams abertos, addons Stremio e Continuar assistindo sincronizado.',
   },
   {
     id: 'tivimate',
@@ -171,7 +201,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #F8FAFC 0%, #E0F2FE 100%)',
     shortMark: 'tv',
     url: '#tab-tv',
-    description: 'IPTV player with live EPG guide and instant channel preview.',
+    description: 'Player IPTV com guia EPG ao vivo e prévia instantânea de canais.',
   },
   {
     id: 'youtube',
@@ -181,7 +211,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #18181B 0%, #27272A 100%)',
     shortMark: 'yt',
     url: 'https://www.youtube.com/tv',
-    description: 'Watch 4K videos, live streams, and music on the big screen.',
+    description: 'Vídeos em 4K, transmissões ao vivo e músicas na tela grande.',
   },
   {
     id: 'stremio',
@@ -191,7 +221,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #2E1065 0%, #6D28D9 100%)',
     shortMark: 'stremio',
     url: 'https://web.stremio.com',
-    description: 'Modern media center powered by community Stremio addons.',
+    description: 'Central de mídia moderna com addons da comunidade Stremio.',
   },
   {
     id: 'hotstar',
@@ -201,7 +231,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #1D4ED8 0%, #9333EA 50%, #EC4899 100%)',
     shortMark: 'star',
     url: '#tab-movies',
-    description: 'Blockbuster films, originals, and live sports highlights.',
+    description: 'Catálogo de filmes, originais e lançamentos integrados ao IPTV.',
   },
   {
     id: 'plex',
@@ -211,7 +241,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #1F2024 0%, #2C2E35 100%)',
     shortMark: 'plex',
     url: 'https://app.plex.tv',
-    description: 'Personal media library and free ad-supported live channels.',
+    description: 'Biblioteca pessoal de mídia e canais gratuitos ao vivo.',
   },
   {
     id: 'jellyfin',
@@ -221,7 +251,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #0E172A 0%, #1E293B 100%)',
     shortMark: 'jf',
     url: 'https://jellyfin.org',
-    description: 'Free, open-source volunteer-built home media server.',
+    description: 'Servidor doméstico de mídia gratuito e de código aberto.',
   },
   {
     id: 'spotify',
@@ -231,7 +261,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #121212 0%, #192B1E 100%)',
     shortMark: 'spotify',
     url: 'https://open.spotify.com',
-    description: 'Music, podcasts, and ambient playlists for your living room.',
+    description: 'Músicas, rádios online e playlists para sua sala.',
   },
   {
     id: 'twitch',
@@ -241,7 +271,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #4C1D95 0%, #7C3AED 100%)',
     shortMark: 'twitch',
     url: 'https://www.twitch.tv',
-    description: 'Live gaming, esports, and creative broadcasts.',
+    description: 'Lives de jogos, e-sports e transmissões ao vivo.',
   },
   {
     id: 'kodi',
@@ -251,7 +281,7 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #0B192C 0%, #0F3460 100%)',
     shortMark: 'kodi',
     url: 'https://kodi.tv',
-    description: 'Open-source home theatre media player.',
+    description: 'Central multimídia de código aberto para home theater.',
   },
   {
     id: 'crunchyroll',
@@ -261,52 +291,52 @@ export const DEFAULT_APPS: TvApp[] = [
     bgGradient: 'linear-gradient(135deg, #23140B 0%, #431C07 100%)',
     shortMark: 'cr',
     url: 'https://www.crunchyroll.com',
-    description: 'Simulcast anime series and theatrical features.',
+    description: 'Animes em lançamento simultâneo e filmes animados.',
   },
   {
     id: 'browser',
-    name: 'TV Browser',
+    name: 'Navegador TV',
     category: 'Utility',
     color: '#60A5FA',
     bgGradient: 'linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%)',
     shortMark: 'web',
     url: '#search',
-    description: 'Browse the web or search addons from your couch.',
+    description: 'Pesquise filmes, séries e apps direto do sofá.',
   },
 ];
 
 export const DEFAULT_FAVOURITE_IDS = ['nuvio', 'tivimate', 'youtube', 'stremio', 'hotstar'];
 
 export const WALLPAPER_CATEGORIES: WallpaperCategory[] = [
-  // Photos (Bing archive)
-  { id: 'nature', label: 'Nature photos', kind: 'photo', thumb: '/flix-assets/wall_nature.webp', group: 'Photos' },
-  { id: 'cities', label: 'City photos', kind: 'photo', thumb: '/flix-assets/wall_cities.webp', group: 'Photos' },
-  { id: 'wildlife', label: 'Wildlife photos', kind: 'photo', thumb: '/flix-assets/wall_wildlife.webp', group: 'Photos' },
-  { id: 'beaches', label: 'Beach photos', kind: 'photo', thumb: '/flix-assets/wall_beaches.webp', group: 'Photos' },
-  { id: 'winter', label: 'Winter photos', kind: 'photo', thumb: '/flix-assets/wall_winter.webp', group: 'Photos' },
-  { id: 'deserts', label: 'Desert photos', kind: 'photo', thumb: '/flix-assets/wall_deserts.webp', group: 'Photos' },
-  { id: 'flowers', label: 'Flower photos', kind: 'photo', thumb: '/flix-assets/wall_flowers.webp', group: 'Photos' },
-  { id: 'night', label: 'Night sky photos', kind: 'photo', thumb: '/flix-assets/wall_night.webp', group: 'Photos' },
-  { id: 'castles', label: 'Castles & temples', kind: 'photo', thumb: '/flix-assets/wall_castles.webp', group: 'Photos' },
+  // Fotos (Arquivo Bing)
+  { id: 'nature', label: 'Natureza', kind: 'photo', thumb: '/flix-assets/wall_nature.webp', group: 'Photos' },
+  { id: 'cities', label: 'Cidades', kind: 'photo', thumb: '/flix-assets/wall_cities.webp', group: 'Photos' },
+  { id: 'wildlife', label: 'Vida selvagem', kind: 'photo', thumb: '/flix-assets/wall_wildlife.webp', group: 'Photos' },
+  { id: 'beaches', label: 'Praias', kind: 'photo', thumb: '/flix-assets/wall_beaches.webp', group: 'Photos' },
+  { id: 'winter', label: 'Inverno', kind: 'photo', thumb: '/flix-assets/wall_winter.webp', group: 'Photos' },
+  { id: 'deserts', label: 'Desertos', kind: 'photo', thumb: '/flix-assets/wall_deserts.webp', group: 'Photos' },
+  { id: 'flowers', label: 'Flores', kind: 'photo', thumb: '/flix-assets/wall_flowers.webp', group: 'Photos' },
+  { id: 'night', label: 'Céu noturno', kind: 'photo', thumb: '/flix-assets/wall_night.webp', group: 'Photos' },
+  { id: 'castles', label: 'Castelos e templos', kind: 'photo', thumb: '/flix-assets/wall_castles.webp', group: 'Photos' },
 
-  // Aerial Videos (Apple TV / Fire TV / Community Aerials)
-  { id: 'video', label: 'All aerial videos', kind: 'video', thumb: '/flix-assets/wall_video.webp', group: 'Aerial Videos' },
-  { id: 'v_nature', label: 'Landscapes video', kind: 'video', thumb: '/flix-assets/wall_v_nature.webp', group: 'Aerial Videos' },
-  { id: 'v_sea', label: 'Oceans video', kind: 'video', thumb: '/flix-assets/wall_v_sea.webp', group: 'Aerial Videos' },
-  { id: 'v_city', label: 'Cities video', kind: 'video', thumb: '/flix-assets/wall_v_city.webp', group: 'Aerial Videos' },
-  { id: 'v_space', label: 'Earth from space', kind: 'video', thumb: '/flix-assets/wall_v_space.webp', group: 'Aerial Videos' },
-  { id: 'v_art', label: 'Colour art video', kind: 'video', thumb: '/flix-assets/wall_v_art.webp', group: 'Aerial Videos' },
-  { id: 'v_underwater', label: 'Underwater video', kind: 'video', thumb: '/flix-assets/wall_v_underwater.webp', group: 'Aerial Videos' },
-  { id: 'v_beaches', label: 'Beaches video', kind: 'video', thumb: '/flix-assets/wall_v_beaches.webp', group: 'Aerial Videos' },
-  { id: 'v_wildlife', label: 'Wildlife video', kind: 'video', thumb: '/flix-assets/wall_v_wildlife.webp', group: 'Aerial Videos' },
-  { id: 'v_snow', label: 'Snow & aurora', kind: 'video', thumb: '/flix-assets/wall_v_snow.webp', group: 'Aerial Videos' },
-  { id: 'v_deserts', label: 'Deserts video', kind: 'video', thumb: '/flix-assets/wall_v_deserts.webp', group: 'Aerial Videos' },
-  { id: 'v_nightsky', label: 'Night sky video', kind: 'video', thumb: '/flix-assets/wall_v_nightsky.webp', group: 'Aerial Videos' },
-  { id: 'v_fireplace', label: 'Fireplace', kind: 'video', thumb: '/flix-assets/wall_v_fireplace.webp', group: 'Aerial Videos' },
-  { id: 'v_calm', label: 'Calm colour', kind: 'video', thumb: '/flix-assets/wall_v_calm.webp', group: 'Aerial Videos' },
+  // Vídeos Aéreos
+  { id: 'video', label: 'Todos os vídeos aéreos', kind: 'video', thumb: '/flix-assets/wall_video.webp', group: 'Aerial Videos' },
+  { id: 'v_nature', label: 'Paisagens (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_nature.webp', group: 'Aerial Videos' },
+  { id: 'v_sea', label: 'Oceanos (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_sea.webp', group: 'Aerial Videos' },
+  { id: 'v_city', label: 'Cidades (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_city.webp', group: 'Aerial Videos' },
+  { id: 'v_space', label: 'Terra do espaço', kind: 'video', thumb: '/flix-assets/wall_v_space.webp', group: 'Aerial Videos' },
+  { id: 'v_art', label: 'Arte em cores', kind: 'video', thumb: '/flix-assets/wall_v_art.webp', group: 'Aerial Videos' },
+  { id: 'v_underwater', label: 'Fundo do mar', kind: 'video', thumb: '/flix-assets/wall_v_underwater.webp', group: 'Aerial Videos' },
+  { id: 'v_beaches', label: 'Praias (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_beaches.webp', group: 'Aerial Videos' },
+  { id: 'v_wildlife', label: 'Animais (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_wildlife.webp', group: 'Aerial Videos' },
+  { id: 'v_snow', label: 'Neve e aurora', kind: 'video', thumb: '/flix-assets/wall_v_snow.webp', group: 'Aerial Videos' },
+  { id: 'v_deserts', label: 'Desertos (vídeo)', kind: 'video', thumb: '/flix-assets/wall_v_deserts.webp', group: 'Aerial Videos' },
+  { id: 'v_nightsky', label: 'Céu estrelado', kind: 'video', thumb: '/flix-assets/wall_v_nightsky.webp', group: 'Aerial Videos' },
+  { id: 'v_fireplace', label: 'Lareira', kind: 'video', thumb: '/flix-assets/wall_v_fireplace.webp', group: 'Aerial Videos' },
+  { id: 'v_calm', label: 'Cores suaves', kind: 'video', thumb: '/flix-assets/wall_v_calm.webp', group: 'Aerial Videos' },
 
-  // Minimal
-  { id: 'gradient', label: 'Plain dark', kind: 'plain', thumb: '/flix-assets/flix_backdrop.webp', group: 'Minimal' },
+  // Minimalista
+  { id: 'gradient', label: 'Escuro liso', kind: 'plain', thumb: '/flix-assets/flix_backdrop.webp', group: 'Minimal' },
 ];
 
 export const AVATAR_LIST = Array.from({ length: 16 }, (_, i) =>
@@ -314,10 +344,10 @@ export const AVATAR_LIST = Array.from({ length: 16 }, (_, i) =>
 );
 
 export const DEFAULT_PROFILES: UserProfile[] = [
-  { id: 'living-room', name: 'Living Room', avatar: '/flix-assets/avatar_01.webp', email: 'nuvio@home.tv' },
-  { id: 'cinema', name: 'Movie Night', avatar: '/flix-assets/avatar_05.webp' },
-  { id: 'kids', name: 'Kids', avatar: '/flix-assets/avatar_09.webp' },
-  { id: 'guest', name: 'Guest', avatar: '/flix-assets/avatar_14.webp' },
+  { id: 'living-room', name: 'Sala de Estar', avatar: '/flix-assets/avatar_01.webp', email: 'sala@nuvio.tv' },
+  { id: 'cinema', name: 'Noite de Cinema', avatar: '/flix-assets/avatar_05.webp' },
+  { id: 'kids', name: 'Infantil', avatar: '/flix-assets/avatar_09.webp' },
+  { id: 'guest', name: 'Visitante', avatar: '/flix-assets/avatar_14.webp' },
 ];
 
 export const DEFAULT_LIVE_CHANNELS: LiveChannel[] = [

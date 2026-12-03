@@ -1,6 +1,6 @@
 {
   "name": "Flix Launcher",
-  "description": "A clean, ad-free TV home screen with customisable app dock, Stremio & Cinemeta movie/show rows, Live TV guide, aerial video & Bing wallpapers, live weather, and searchable settings.",
+  "description": "Launcher cinematográfico para TV sem anúncios com barra de apps personalizável, TV ao vivo IPTV + EPG, catálogo de filmes e séries integrado ao IPTV, papéis de parede aéreos e Bing, clima ao vivo e configurações pesquisáveis.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

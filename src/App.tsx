@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ExternalLink,
   Lightbulb,
   Pause,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_APPS,
+  GENRE_LABELS,
   THEMES,
   WALLPAPER_CATEGORIES,
 } from './data/defaults';
@@ -82,6 +84,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [vodProvider, setVodProvider] = useState<'saimo' | 'cinemeta'>('saimo');
+  const [onlyIptvCatalog, setOnlyIptvCatalog] = useState(false);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(
     state.favouriteIds[0] || DEFAULT_APPS[0].id
   );
@@ -596,11 +599,15 @@ export default function App() {
   const hiddenSet = useMemo(() => new Set(state.hiddenTitleIds), [state.hiddenTitleIds]);
 
   const getFilteredTitles = useCallback(
-    (row: AddonRow) => {
+    (row: AddonRow, applyIptvFilter = false) => {
       const list = catalogMap[rowKey(row)] || [];
-      return list.filter((t) => !hiddenSet.has(t.id));
+      const visible = list.filter((t) => !hiddenSet.has(t.id));
+      if (applyIptvFilter && onlyIptvCatalog) {
+        return visible.filter((t) => Boolean(t.iptvMatch?.found));
+      }
+      return visible;
     },
-    [catalogMap, hiddenSet]
+    [catalogMap, hiddenSet, onlyIptvCatalog]
   );
 
   const visibleRowsForTab = useMemo(() => {
@@ -608,6 +615,17 @@ export default function App() {
     if (activeTab === 'shows') return enabledRows.filter((r) => r.type === 'series');
     return enabledRows;
   }, [activeTab, enabledRows]);
+
+  const iptvMatchStats = useMemo(() => {
+    let total = 0;
+    let matched = 0;
+    for (const row of visibleRowsForTab) {
+      const list = (catalogMap[rowKey(row)] || []).filter((t) => !hiddenSet.has(t.id));
+      total += list.length;
+      matched += list.filter((t) => Boolean(t.iptvMatch?.found)).length;
+    }
+    return { total, matched };
+  }, [visibleRowsForTab, catalogMap, hiddenSet]);
 
   const billboardTitles = useMemo(() => {
     const primary = visibleRowsForTab[0];
@@ -853,7 +871,7 @@ export default function App() {
         {/* MOVIES & SHOWS: Dual Saimo VOD (Dub/Leg) + Cinemeta/Stremio Switcher */}
         {(activeTab === 'movies' || activeTab === 'shows') && (
           <div className="flex-1 flex flex-col min-h-0">
-            <div className="px-7 lg:px-11 pt-2 pb-1 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-7 lg:px-11 pt-2 pb-1 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="inline-flex items-center p-1 rounded-full bg-white/10 border border-white/12 backdrop-blur-md">
                 <button
                   type="button"
@@ -864,7 +882,7 @@ export default function App() {
                       : 'text-white/75 hover:text-white'
                   }`}
                 >
-                  Catálogo Saimo (Dub/Leg)
+                  Catálogo IPTV (Dub/Leg)
                 </button>
                 <button
                   type="button"
@@ -875,9 +893,29 @@ export default function App() {
                       : 'text-white/75 hover:text-white'
                   }`}
                 >
-                  Cinemeta & Addons
+                  API Filmes/Séries & Addons
                 </button>
               </div>
+
+              {vodProvider === 'cinemeta' && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyIptvCatalog((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
+                    onlyIptvCatalog
+                      ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
+                      : 'bg-white/10 border-white/15 text-white/80 hover:bg-white/18 hover:text-white'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    Somente disponíveis no IPTV
+                    {iptvMatchStats.total > 0
+                      ? ` (${iptvMatchStats.matched}/${iptvMatchStats.total})`
+                      : ''}
+                  </span>
+                </button>
+              )}
             </div>
 
             {vodProvider === 'saimo' ? (
@@ -889,7 +927,7 @@ export default function App() {
               <main className="flex-1 overflow-y-auto no-scrollbar pb-20">
                 {settings.suggestions && continueWatchingList.length > 0 && (
                   <PosterRow
-                    title="Continue watching"
+                    title="Continuar assistindo"
                     titles={continueWatchingList}
                     variant="continue"
                     settings={settings}
@@ -904,18 +942,19 @@ export default function App() {
                 {settings.suggestions &&
                   visibleRowsForTab.map((row) => {
                     const key = rowKey(row);
+                    const genrePt = GENRE_LABELS[settings.genre] || settings.genre;
                     return (
                       <PosterRow
                         key={key}
                         title={row.title}
                         subtitle={
                           settings.genre !== 'all' && row.supportsGenre
-                            ? `${row.addonName} · ${settings.genre}`
+                            ? `${row.addonName} · ${genrePt}`
                             : row.addonName !== 'Cinemeta'
                             ? row.addonName
                             : undefined
                         }
-                        titles={getFilteredTitles(row)}
+                        titles={getFilteredTitles(row, true)}
                         loading={Boolean(catalogLoading[key])}
                         variant="standard"
                         settings={settings}
@@ -999,7 +1038,7 @@ export default function App() {
               {settings.allAppsRow && (
                 <section className="px-7 lg:px-11 pt-3 pb-1">
                   <p className="text-[11px] font-medium tracking-[0.14em] text-white/65 uppercase mb-2 px-1">
-                    All apps
+                    Todos os apps
                   </p>
                   <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-2">
                     {DEFAULT_APPS.map((app) => (
@@ -1031,7 +1070,7 @@ export default function App() {
             {/* Continue Watching Row */}
             {settings.suggestions && continueWatchingList.length > 0 && (
               <PosterRow
-                title="Continue watching"
+                title="Continuar assistindo"
                 titles={continueWatchingList}
                 variant="continue"
                 settings={settings}
@@ -1047,8 +1086,12 @@ export default function App() {
             {/* Top 10 Numbered Row */}
             {settings.suggestions && settings.topTen !== 'off' && topTenSourceRow && (
               <PosterRow
-                title={`Top 10 in ${topTenSourceRow.title}`}
-                subtitle={settings.genre !== 'all' ? settings.genre : undefined}
+                title={`Top 10 · ${topTenSourceRow.title}`}
+                subtitle={
+                  settings.genre !== 'all'
+                    ? GENRE_LABELS[settings.genre] || settings.genre
+                    : undefined
+                }
                 titles={topTenTitles}
                 loading={Boolean(catalogLoading[rowKey(topTenSourceRow)])}
                 variant="top10"
@@ -1065,13 +1108,14 @@ export default function App() {
             {settings.suggestions &&
               visibleRowsForTab.map((row) => {
                 const key = rowKey(row);
+                const genrePt = GENRE_LABELS[settings.genre] || settings.genre;
                 return (
                   <PosterRow
                     key={key}
                     title={row.title}
                     subtitle={
                       settings.genre !== 'all' && row.supportsGenre
-                        ? `${row.addonName} · ${settings.genre}`
+                        ? `${row.addonName} · ${genrePt}`
                         : row.addonName !== 'Cinemeta'
                         ? row.addonName
                         : undefined
@@ -1092,7 +1136,7 @@ export default function App() {
             {!settings.suggestions && (
               <div className="px-7 lg:px-11 pt-12 text-center">
                 <p className="text-sm text-white/60">
-                  Movie & show rows are hidden. Re-enable them anytime in Settings → Movies & shows.
+                  As fileiras de filmes e séries estão ocultas. Reative a qualquer momento em Configurações → Filmes e séries.
                 </p>
               </div>
             )}
@@ -1158,7 +1202,7 @@ export default function App() {
       {launchBannerApp && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-[#101724]/95 border border-white/18 backdrop-blur-xl shadow-2xl max-w-md w-[calc(100%-2rem)]">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white">Open {launchBannerApp.name}</p>
+            <p className="text-sm font-semibold text-white">Abrir {launchBannerApp.name}</p>
             <p className="text-xs text-white/60 truncate">{launchBannerApp.description}</p>
           </div>
           <a
@@ -1168,7 +1212,7 @@ export default function App() {
             onClick={() => setLaunchBannerApp(null)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-[#080C12] text-xs font-semibold hover:bg-white/90 shrink-0"
           >
-            Launch
+            Abrir
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
           <button
