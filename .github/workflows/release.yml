@@ -1,4 +1,4 @@
-name: Release & Auto-Update Manifest
+name: Release Web & Android TV APK
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
+      - name: Install Web dependencies
         run: |
           if [ -f package-lock.json ]; then
             npm ci --no-audit --no-fund
@@ -36,12 +36,12 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Type-check & Build
+      - name: Type-check & Build Web bundle
         run: |
           npm run lint
           npm run build
 
-      - name: Resolve version tag
+      - name: Resolve version metadata
         id: meta
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
@@ -63,6 +63,30 @@ jobs:
           echo "commit=${SHORT_SHA:0:12}" >> "$GITHUB_OUTPUT"
           echo "published_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
+      - name: Setup Java 17 & Gradle for Android TV APK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Bundle Web assets into Android TV app & Build APK
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          rm -rf android/app/src/main/assets
+          mkdir -p android/app/src/main/assets
+          cp -r dist/* android/app/src/main/assets/
+          cd android
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/*.apk "../FlixLauncher-TV-${TAG}.apk"
+
       - name: Update updates/latest.json manifest for own repo
         env:
           TAG: ${{ steps.meta.outputs.tag }}
@@ -82,14 +106,15 @@ jobs:
               publishedAt: process.env.PUBLISHED_AT,
               releaseUrl: `https://github.com/${process.env.REPO}/releases/tag/${process.env.TAG}`,
               downloadUrl: `https://github.com/${process.env.REPO}/releases/download/${process.env.TAG}/flix-launcher-${process.env.TAG}.tar.gz`,
-              notes: `Release ${process.env.TAG} publicada automaticamente pelo repositório ${process.env.REPO}.`,
+              apkUrl: `https://github.com/${process.env.REPO}/releases/download/${process.env.TAG}/FlixLauncher-TV-${process.env.TAG}.apk`,
+              notes: `Release ${process.env.TAG} (Web + Android TV APK) publicada automaticamente pelo repositório ${process.env.REPO}.`,
               minNodeVersion: "20.0.0"
             };
             fs.mkdirSync("updates", { recursive: true });
             fs.writeFileSync("updates/latest.json", JSON.stringify(manifest, null, 2) + "\n");
           '
 
-      - name: Package production artifact
+      - name: Package Web production artifact
         env:
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
@@ -109,12 +134,13 @@ jobs:
             git push origin main || true
           fi
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (Web + Android TV APK)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Flix Launcher ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           files: |
+            FlixLauncher-TV-${{ steps.meta.outputs.tag }}.apk
             flix-launcher-${{ steps.meta.outputs.tag }}.tar.gz
             updates/latest.json

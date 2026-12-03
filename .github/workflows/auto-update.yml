@@ -1,4 +1,4 @@
-name: CI & Auto-Update Own Repo
+name: CI & Auto-Update Own Repo (Web + Android TV)
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
+      - name: Install Web dependencies
         run: |
           if [ -f package-lock.json ]; then
             npm ci --no-audit --no-fund
@@ -36,16 +36,30 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
-      - name: Lint & Build
+      - name: Lint & Build Web
         run: |
           npm run lint
           npm run build
 
-      - name: Sync updates/latest.json & Auto-Release new versions on main
+      - name: Setup Java 17
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Sync updates/latest.json & Build Android TV APK on main
         id: sync
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           REPO: ${{ github.repository }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           VERSION=$(node -e 'const p = require("./package.json"); console.log(p.version || "0.0.1")')
@@ -72,6 +86,7 @@ jobs:
               publishedAt: new Date().toISOString(),
               releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
               downloadUrl: `https://github.com/${repo}/releases/download/${tag}/flix-launcher-${tag}.tar.gz`,
+              apkUrl: `https://github.com/${repo}/releases/download/${tag}/FlixLauncher-TV-${tag}.apk`,
               notes: current.version === version && current.notes
                 ? current.notes
                 : `Atualização ${tag} (${commit}) sincronizada automaticamente com ${repo}.`,
@@ -93,10 +108,15 @@ jobs:
             echo "needs_release=false" >> "$GITHUB_OUTPUT"
           else
             echo "needs_release=true" >> "$GITHUB_OUTPUT"
+            rm -rf android/app/src/main/assets
+            mkdir -p android/app/src/main/assets
+            cp -r dist/* android/app/src/main/assets/
+            (cd android && APP_VERSION="$VERSION" gradle assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/*.apk "FlixLauncher-TV-${TAG}.apk"
             tar -czf "flix-launcher-${TAG}.tar.gz" dist server.ts server package.json updates CHANGELOG.md public
           fi
 
-      - name: Auto-Publish GitHub Release for new version
+      - name: Auto-Publish GitHub Release (Web + Android TV APK)
         if: steps.sync.outputs.needs_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
@@ -104,5 +124,6 @@ jobs:
           name: Flix Launcher ${{ steps.sync.outputs.tag }}
           generate_release_notes: true
           files: |
+            FlixLauncher-TV-${{ steps.sync.outputs.tag }}.apk
             flix-launcher-${{ steps.sync.outputs.tag }}.tar.gz
             updates/latest.json

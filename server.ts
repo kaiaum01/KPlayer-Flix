@@ -766,7 +766,8 @@ app.get('/api/tuya/status', (_req, res) => {
 app.post('/api/tuya/qr/start', async (req, res) => {
   try {
     const userCode = typeof req.body?.userCode === 'string' ? req.body.userCode : '';
-    const result = await startSmartLifeQr(userCode);
+    const appSchema = req.body?.appSchema === 'tuyaSmart' ? 'tuyaSmart' : 'smartlife';
+    const result = await startSmartLifeQr(userCode, appSchema);
     res.json(result);
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Falha ao iniciar QR Smart Life' });
@@ -1076,20 +1077,46 @@ app.get('/api/football/match', async (req, res) => {
 });
 
 // ============================================================================
-// 6. KPLAYER TV — NOTÍCIAS (RSS G1, GE, BBC BRASIL + OPCIONAL NEWSDATA.IO)
+// 6. KPLAYER TV — NOTÍCIAS AUTOMÁTICAS (G1, GE, BBC BRASIL, TECNOLOGIA & GOOGLE NEWS)
 // ============================================================================
 const RSS_FEEDS: Record<string, Array<{ source: string; url: string }>> = {
   geral: [
     { source: 'G1', url: 'https://g1.globo.com/rss/g1/' },
     { source: 'BBC Brasil', url: 'https://feeds.bbci.co.uk/portuguese/rss.xml' },
+    { source: 'Google News', url: 'https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419' },
   ],
-  brasil: [{ source: 'G1 Brasil', url: 'https://g1.globo.com/rss/g1/brasil/' }],
+  brasil: [
+    { source: 'G1 Brasil', url: 'https://g1.globo.com/rss/g1/brasil/' },
+    {
+      source: 'Google News BR',
+      url: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=pt-BR&gl=BR&ceid=BR:pt-419',
+    },
+  ],
   mundo: [
     { source: 'G1 Mundo', url: 'https://g1.globo.com/rss/g1/mundo/' },
     { source: 'BBC Brasil', url: 'https://feeds.bbci.co.uk/portuguese/rss.xml' },
   ],
-  esportes: [{ source: 'GE Esportes', url: 'https://ge.globo.com/rss/ge/' }],
-  entretenimento: [{ source: 'G1 Pop & Arte', url: 'https://g1.globo.com/rss/g1/pop-arte/' }],
+  esportes: [
+    { source: 'GE Esportes', url: 'https://ge.globo.com/rss/ge/' },
+    {
+      source: 'Google Esportes',
+      url: 'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=pt-BR&gl=BR&ceid=BR:pt-419',
+    },
+  ],
+  tecnologia: [
+    { source: 'G1 Tecnologia', url: 'https://g1.globo.com/rss/g1/tecnologia/' },
+    {
+      source: 'Google Tech',
+      url: 'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=pt-BR&gl=BR&ceid=BR:pt-419',
+    },
+  ],
+  entretenimento: [
+    { source: 'G1 Pop & Arte', url: 'https://g1.globo.com/rss/g1/pop-arte/' },
+    {
+      source: 'Google Entretenimento',
+      url: 'https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=pt-BR&gl=BR&ceid=BR:pt-419',
+    },
+  ],
 };
 
 function parseRssItems(xml: string, source: string) {
@@ -1133,7 +1160,7 @@ function parseRssItems(xml: string, source: string) {
       pubDate: pubM ? stripHtml(pubM[1]) : '',
       source,
     });
-    if (items.length >= 20) break;
+    if (items.length >= 16) break;
   }
   return items;
 }
@@ -1143,40 +1170,7 @@ app.get('/api/news', async (req, res) => {
     const category = String(req.query.category || 'geral').toLowerCase();
     const cacheKey = `news:${category}`;
     const cached = getCached<any[]>(cacheKey);
-    if (cached) return res.json({ articles: cached });
-
-    // Optional NewsData.io if key provided in server env
-    const newsKey = process.env.NEWSDATA_API_KEY?.trim();
-    if (newsKey) {
-      try {
-        const mapCat: Record<string, string> = {
-          geral: 'top',
-          brasil: 'domestic',
-          mundo: 'world',
-          esportes: 'sports',
-          entretenimento: 'entertainment',
-        };
-        const nd = await fetchJson(
-          `https://newsdata.io/api/1/latest?apikey=${encodeURIComponent(newsKey)}&country=br&language=pt&category=${mapCat[category] || 'top'}`,
-          7000
-        );
-        if (Array.isArray(nd?.results) && nd.results.length > 0) {
-          const articles = nd.results.slice(0, 20).map((a: any, idx: number) => ({
-            id: String(a.article_id || idx),
-            title: String(a.title || ''),
-            summary: String(a.description || '').slice(0, 220),
-            link: /^https?:\/\//i.test(String(a.link || '')) ? String(a.link) : '',
-            image: /^https?:\/\//i.test(String(a.image_url || '')) ? String(a.image_url) : null,
-            pubDate: String(a.pubDate || ''),
-            source: String(a.source_name || a.source_id || 'NewsData'),
-          }));
-          setCached(cacheKey, articles, 10 * 60 * 1000);
-          return res.json({ articles });
-        }
-      } catch {
-        // Fallback to RSS
-      }
-    }
+    if (cached) return res.json({ articles: cached, mode: 'automatic' });
 
     const feeds = RSS_FEEDS[category] || RSS_FEEDS.geral;
     const results = await Promise.all(
@@ -1189,9 +1183,20 @@ app.get('/api/news', async (req, res) => {
         }
       })
     );
-    const articles = results.flat().slice(0, 28);
+
+    const seenTitles = new Set<string>();
+    const articles = results
+      .flat()
+      .filter((a) => {
+        const key = a.title.toLowerCase().slice(0, 60);
+        if (seenTitles.has(key)) return false;
+        seenTitles.add(key);
+        return true;
+      })
+      .slice(0, 30);
+
     setCached(cacheKey, articles, 10 * 60 * 1000);
-    res.json({ articles });
+    res.json({ articles, mode: 'automatic' });
   } catch (err: any) {
     res.status(502).json({ error: err?.message || 'Notícias indisponíveis', articles: [] });
   }
@@ -1491,9 +1496,10 @@ app.get('/api/wallpapers/videos', async (req, res) => {
 });
 
 // ============================================================================
-// 9. RELEASE v0.0.1 & GITHUB AUTO-UPDATE ENGINE
+// 9. OWN-REPOSITORY GITHUB AUTO-UPDATE & ANDROID TV APK RELEASE ENGINE
 // ============================================================================
 const GITHUB_REPO_RX = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const UPDATE_CONFIG_FILE = path.resolve(__dirname, '.update-config.json');
 
 function readCurrentVersion(): string {
   try {
@@ -1502,6 +1508,29 @@ function readCurrentVersion(): string {
   } catch {
     return '0.0.1';
   }
+}
+
+function readLocalManifest(): { repo?: string; commit?: string; version?: string } {
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'updates/latest.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function readSavedUpdateRepo(): string | null {
+  try {
+    if (!fs.existsSync(UPDATE_CONFIG_FILE)) return null;
+    const cfg = JSON.parse(fs.readFileSync(UPDATE_CONFIG_FILE, 'utf8'));
+    if (typeof cfg?.repo === 'string' && GITHUB_REPO_RX.test(cfg.repo.trim())) {
+      return cfg.repo.trim();
+    }
+  } catch {}
+  return null;
+}
+
+function saveUpdateRepo(repo: string): void {
+  fs.writeFileSync(UPDATE_CONFIG_FILE, JSON.stringify({ repo }, null, 2), 'utf8');
 }
 
 function compareSemver(a: string, b: string): number {
@@ -1528,56 +1557,108 @@ async function detectGitRemoteRepo(): Promise<string | null> {
   }
 }
 
-async function resolveUpdateRepo(requested?: string): Promise<string> {
+async function detectLocalCommit(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--short=12', 'HEAD'], {
+      cwd: __dirname,
+      timeout: 3000,
+    });
+    return stdout.trim() || null;
+  } catch {
+    const manifest = readLocalManifest();
+    return manifest.commit || null;
+  }
+}
+
+async function resolveUpdateRepo(requested?: string): Promise<string | null> {
   if (requested && GITHUB_REPO_RX.test(requested.trim())) {
     return requested.trim();
   }
+  const saved = readSavedUpdateRepo();
+  if (saved) return saved;
   const envRepo = process.env.GITHUB_REPO?.trim();
-  if (envRepo && GITHUB_REPO_RX.test(envRepo)) {
-    return envRepo;
-  }
+  if (envRepo && GITHUB_REPO_RX.test(envRepo)) return envRepo;
   const detected = await detectGitRemoteRepo();
-  if (detected && GITHUB_REPO_RX.test(detected)) {
-    return detected;
-  }
-  return 'HatriGt/flix-launcher';
+  if (detected && GITHUB_REPO_RX.test(detected)) return detected;
+  const manifestRepo = readLocalManifest().repo?.trim();
+  if (manifestRepo && GITHUB_REPO_RX.test(manifestRepo)) return manifestRepo;
+  return null;
 }
 
 app.get('/api/update/status', async (_req, res) => {
   const currentVersion = readCurrentVersion();
+  const currentCommit = await detectLocalCommit();
   const repo = await resolveUpdateRepo();
   const gitRemote = await detectGitRemoteRepo();
   const selfUpdateEnabled =
-    process.env.ALLOW_SELF_UPDATE === 'true' && Boolean(gitRemote);
+    process.env.DISABLE_SELF_UPDATE !== 'true' && Boolean(gitRemote);
 
   res.json({
     currentVersion,
+    currentCommit,
     tag: `v${currentVersion}`,
-    repo,
+    repo: repo || '',
     gitConnected: Boolean(gitRemote),
     selfUpdateEnabled,
   });
 });
 
+app.post('/api/update/repo', (req, res) => {
+  const raw = typeof req.body?.repo === 'string' ? req.body.repo.trim() : '';
+  const cleaned = raw
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+  if (!GITHUB_REPO_RX.test(cleaned)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Informe o repositório no formato usuario/repositorio (ex: seunome/flix-launcher).',
+    });
+  }
+  try {
+    saveUpdateRepo(cleaned);
+    res.json({ ok: true, repo: cleaned });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Não foi possível salvar o repositório.' });
+  }
+});
+
 app.get('/api/update/check', async (req, res) => {
   const currentVersion = readCurrentVersion();
+  const currentCommit = await detectLocalCommit();
   const requestedRepo = typeof req.query.repo === 'string' ? req.query.repo : undefined;
   const repo = await resolveUpdateRepo(requestedRepo);
   const checkedAt = new Date().toISOString();
 
+  if (!repo) {
+    return res.json({
+      currentVersion,
+      currentTag: `v${currentVersion}`,
+      currentCommit,
+      repo: '',
+      checkedAt,
+      updateAvailable: false,
+      upToDate: true,
+      latest: null,
+      needsRepoSetup: true,
+    });
+  }
+
   try {
-    // 1. Primary: Official GitHub Releases API
     let releaseData: {
       version: string;
       tag: string;
+      commit: string | null;
       name: string;
       notes: string;
       publishedAt: string | null;
       releaseUrl: string;
       downloadUrl: string | null;
-      source: 'github-releases' | 'manifest';
+      apkUrl: string | null;
+      source: 'github-releases' | 'manifest' | 'branch';
     } | null = null;
 
+    // 1. Primary: Official GitHub Releases API (checks web tarball + Android TV .apk)
     try {
       const gh = await fetchJson(
         `https://api.github.com/repos/${repo}/releases/latest`,
@@ -1585,42 +1666,60 @@ app.get('/api/update/check', async (req, res) => {
       );
       if (gh && typeof gh.tag_name === 'string') {
         const cleanVer = gh.tag_name.replace(/^v/i, '');
-        const asset = Array.isArray(gh.assets)
-          ? gh.assets.find((a: any) => typeof a?.browser_download_url === 'string')
-          : null;
+        const assets: any[] = Array.isArray(gh.assets) ? gh.assets : [];
+        const apkAsset = assets.find(
+          (a) =>
+            typeof a?.browser_download_url === 'string' &&
+            String(a?.name || '').toLowerCase().endsWith('.apk')
+        );
+        const tarAsset = assets.find(
+          (a) =>
+            typeof a?.browser_download_url === 'string' &&
+            String(a?.name || '').toLowerCase().endsWith('.tar.gz')
+        );
         releaseData = {
           version: cleanVer,
           tag: gh.tag_name,
+          commit: null,
           name: cleanText(gh.name) || gh.tag_name,
-          notes: cleanText(gh.body) || 'Nova versão disponível no GitHub.',
+          notes: cleanText(gh.body) || 'Nova versão disponível no seu repositório GitHub.',
           publishedAt: cleanText(gh.published_at),
           releaseUrl:
             typeof gh.html_url === 'string' && gh.html_url.startsWith('https://github.com/')
               ? gh.html_url
               : `https://github.com/${repo}/releases`,
           downloadUrl:
-            asset?.browser_download_url &&
-            asset.browser_download_url.startsWith('https://github.com/')
-              ? asset.browser_download_url
+            tarAsset?.browser_download_url?.startsWith('https://github.com/')
+              ? tarAsset.browser_download_url
+              : null,
+          apkUrl:
+            apkAsset?.browser_download_url?.startsWith('https://github.com/')
+              ? apkAsset.browser_download_url
               : null,
           source: 'github-releases',
         };
       }
     } catch {
-      // Fallback to updates/latest.json manifest in main branch
+      // Fallback to updates/latest.json
     }
 
-    // 2. Fallback: raw updates/latest.json manifest
-    if (!releaseData) {
-      const manifest = await fetchJson(
-        `https://raw.githubusercontent.com/${repo}/main/updates/latest.json`,
-        6000
-      ).catch(() => null);
-      if (manifest && typeof manifest.version === 'string') {
-        const cleanVer = manifest.version.replace(/^v/i, '');
+    // 2. Complement / fallback: updates/latest.json in main branch (tracks version + commit + APK)
+    const manifest = await fetchJson(
+      `https://raw.githubusercontent.com/${repo}/main/updates/latest.json`,
+      6000
+    ).catch(() => null);
+
+    if (manifest && typeof manifest.version === 'string') {
+      const cleanVer = manifest.version.replace(/^v/i, '');
+      const manifestApk =
+        typeof manifest.apkUrl === 'string' && manifest.apkUrl.startsWith('https://github.com/')
+          ? manifest.apkUrl
+          : null;
+      if (!releaseData) {
         releaseData = {
           version: cleanVer,
           tag: cleanText(manifest.tag) || `v${cleanVer}`,
+          commit: cleanText(manifest.commit),
           name: cleanText(manifest.name) || `v${cleanVer}`,
           notes: cleanText(manifest.notes) || '',
           publishedAt: cleanText(manifest.publishedAt),
@@ -1634,18 +1733,38 @@ app.get('/api/update/check', async (req, res) => {
             manifest.downloadUrl.startsWith('https://github.com/')
               ? manifest.downloadUrl
               : null,
+          apkUrl: manifestApk,
           source: 'manifest',
         };
+      } else {
+        if (!releaseData.commit && manifest.commit) releaseData.commit = cleanText(manifest.commit);
+        if (!releaseData.apkUrl && manifestApk) releaseData.apkUrl = manifestApk;
       }
     }
 
-    const updateAvailable = Boolean(
+    // 3. Also check latest commit on main so even same-version hotfixes notify the app
+    const mainCommit = await fetchJson(
+      `https://api.github.com/repos/${repo}/commits/main`,
+      5000
+    ).catch(() => null);
+    const remoteSha = typeof mainCommit?.sha === 'string' ? mainCommit.sha.slice(0, 12) : null;
+    if (releaseData && remoteSha && !releaseData.commit) {
+      releaseData.commit = remoteSha;
+    }
+
+    const newerVersion = Boolean(
       releaseData && compareSemver(releaseData.version, currentVersion) > 0
     );
+    const newerCommit = Boolean(
+      remoteSha && currentCommit && remoteSha !== currentCommit && !newerVersion
+    );
+    const updateAvailable = newerVersion || newerCommit;
 
     res.json({
       currentVersion,
       currentTag: `v${currentVersion}`,
+      currentCommit,
+      remoteCommit: remoteSha,
       repo,
       checkedAt,
       updateAvailable,
@@ -1656,6 +1775,7 @@ app.get('/api/update/check', async (req, res) => {
     res.json({
       currentVersion,
       currentTag: `v${currentVersion}`,
+      currentCommit,
       repo,
       checkedAt,
       updateAvailable: false,
@@ -1667,11 +1787,10 @@ app.get('/api/update/check', async (req, res) => {
 });
 
 app.post('/api/update/apply', async (_req, res) => {
-  if (process.env.ALLOW_SELF_UPDATE !== 'true') {
+  if (process.env.DISABLE_SELF_UPDATE === 'true') {
     return res.status(403).json({
       ok: false,
-      error:
-        'Auto-atualização local desativada neste ambiente. Para ativar em servidor próprio ou TV Box, defina ALLOW_SELF_UPDATE=true no .env.',
+      error: 'Auto-atualização local desativada pela configuração DISABLE_SELF_UPDATE=true.',
     });
   }
   const gitRemote = await detectGitRemoteRepo();
@@ -1679,7 +1798,7 @@ app.post('/api/update/apply', async (_req, res) => {
     return res.status(400).json({
       ok: false,
       error:
-        'Nenhum repositório remoto origin configurado. Conecte ao GitHub com git remote add origin <url>.',
+        'Nenhum repositório remoto origin configurado neste servidor. Vincule seu repositório GitHub com git remote add origin <url>.',
     });
   }
   try {
@@ -1692,6 +1811,10 @@ app.post('/api/update/apply', async (_req, res) => {
       ['pull', '--ff-only', 'origin', 'main'],
       { cwd: __dirname, timeout: 60000 }
     );
+    await execFileAsync('npm', ['install', '--no-audit', '--no-fund'], {
+      cwd: __dirname,
+      timeout: 120000,
+    });
     await execFileAsync('npm', ['run', 'build'], {
       cwd: __dirname,
       timeout: 120000,

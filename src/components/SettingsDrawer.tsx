@@ -207,15 +207,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // GitHub Auto-Update state
-  const [updateRepo, setUpdateRepo] = useState('HatriGt/flix-launcher');
+  // GitHub Auto-Update state (own repository + Android TV APK)
+  const [updateRepo, setUpdateRepo] = useState('');
   const [currentTag, setCurrentTag] = useState('v0.0.1');
   const [selfUpdateEnabled, setSelfUpdateEnabled] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateSavingRepo, setUpdateSavingRepo] = useState(false);
   const [updateApplying, setUpdateApplying] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<{
     updateAvailable: boolean;
     checkedAt: string;
+    needsRepoSetup?: boolean;
     latest: {
       version: string;
       tag: string;
@@ -223,11 +225,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       notes: string;
       publishedAt: string | null;
       releaseUrl: string;
+      apkUrl?: string | null;
       source: string;
     } | null;
     error?: string;
   } | null>(null);
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const isAndroidTv = typeof window !== 'undefined' && Boolean(window.AndroidTvBridge?.isAndroidTv?.());
 
   useEffect(() => {
     setSection(initialSection);
@@ -240,11 +244,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        if (data.repo) setUpdateRepo(data.repo);
+        const bridgeRepo = window.AndroidTvBridge?.getGithubRepo?.() || '';
+        setUpdateRepo(data.repo || bridgeRepo || '');
         if (data.tag) setCurrentTag(data.tag);
         setSelfUpdateEnabled(Boolean(data.selfUpdateEnabled));
       })
-      .catch(() => {});
+      .catch(() => {
+        const bridgeRepo = window.AndroidTvBridge?.getGithubRepo?.() || '';
+        if (!cancelled && bridgeRepo) setUpdateRepo(bridgeRepo);
+      });
     return () => {
       cancelled = true;
     };
@@ -354,17 +362,47 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     }
   };
 
+  const handleSaveRepo = async () => {
+    const trimmed = updateRepo.trim();
+    if (!trimmed) return;
+    setUpdateSavingRepo(true);
+    setUpdateFeedback(null);
+    try {
+      const res = await fetch('/api/update/repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setUpdateFeedback(data?.error || 'Formato inválido. Use usuario/repositorio.');
+      } else {
+        setUpdateRepo(data.repo);
+        window.AndroidTvBridge?.setGithubRepo?.(data.repo);
+        setUpdateFeedback(`Repositório próprio salvo: ${data.repo}`);
+      }
+    } catch {
+      window.AndroidTvBridge?.setGithubRepo?.(trimmed);
+      setUpdateFeedback('Repositório salvo no dispositivo.');
+    } finally {
+      setUpdateSavingRepo(false);
+    }
+  };
+
   const handleCheckUpdates = async () => {
     setUpdateChecking(true);
     setUpdateFeedback(null);
     try {
-      const qs = updateRepo.trim() ? `?repo=${encodeURIComponent(updateRepo.trim())}` : '';
+      const clean = updateRepo.trim();
+      const qs = clean ? `?repo=${encodeURIComponent(clean)}` : '';
       const res = await fetch(`/api/update/check${qs}`);
       const data = await res.json();
       if (data.currentTag) setCurrentTag(data.currentTag);
+      if (data.repo) setUpdateRepo(data.repo);
       setUpdateInfo({
         updateAvailable: Boolean(data.updateAvailable),
         checkedAt: data.checkedAt || new Date().toISOString(),
+        needsRepoSetup: Boolean(data.needsRepoSetup),
         latest: data.latest || null,
         error: data.error,
       });
@@ -1134,26 +1172,34 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* GitHub Auto-Update Card */}
+                {/* GitHub Auto-Update Card (Own Repository + Android TV APK) */}
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <GitBranch className="w-4 h-4 text-sky-400" />
-                      <p className="text-sm font-semibold text-white">Atualização Automática (GitHub)</p>
+                      <p className="text-sm font-semibold text-white">Auto-Update do Próprio Repositório</p>
                     </div>
                     <span className="text-[10px] text-white/50 font-mono">{currentTag}</span>
                   </div>
                   <p className="text-[11px] text-white/55">
-                    Consulta GitHub Releases e o manifesto <code className="text-white/80">updates/latest.json</code> automaticamente.
+                    Detecta automaticamente novas releases, APKs de Android TV e commits na branch <code className="text-white/80">main</code> do seu repositório GitHub.
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
                       value={updateRepo}
                       onChange={(e) => setUpdateRepo(e.target.value)}
-                      placeholder="usuario/repositorio"
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-sky-400 font-mono"
+                      placeholder="seu-usuario/seu-repositorio"
+                      className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-sky-400 font-mono"
                     />
+                    <button
+                      type="button"
+                      onClick={handleSaveRepo}
+                      disabled={updateSavingRepo || !updateRepo.trim()}
+                      className="px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/22 text-white text-xs font-medium disabled:opacity-50 shrink-0"
+                    >
+                      {updateSavingRepo ? 'Salvando...' : 'Salvar repo'}
+                    </button>
                     <button
                       type="button"
                       onClick={handleCheckUpdates}
@@ -1174,11 +1220,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`font-semibold ${
-                            updateInfo.updateAvailable ? 'text-amber-300' : 'text-emerald-300'
+                            updateInfo.needsRepoSetup
+                              ? 'text-sky-300'
+                              : updateInfo.updateAvailable
+                              ? 'text-amber-300'
+                              : 'text-emerald-300'
                           }`}
                         >
-                          {updateInfo.updateAvailable
-                            ? `Nova versão disponível: ${updateInfo.latest?.tag}`
+                          {updateInfo.needsRepoSetup
+                            ? 'Informe seu usuario/repositorio acima e clique em Salvar repo'
+                            : updateInfo.updateAvailable
+                            ? `Nova atualização disponível: ${updateInfo.latest?.tag || 'novo commit'}`
                             : `Você está na versão mais recente (${currentTag})`}
                         </span>
                         {updateInfo.latest?.releaseUrl && (
@@ -1198,27 +1250,68 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           {updateInfo.latest.notes}
                         </p>
                       )}
+                      {updateInfo.latest?.apkUrl && (
+                        <div className="pt-1 flex flex-wrap gap-2">
+                          {isAndroidTv ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                window.AndroidTvBridge?.downloadAndInstallApk?.(
+                                  updateInfo.latest!.apkUrl!
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-[#080C12] text-xs font-semibold hover:bg-emerald-400"
+                            >
+                              <CloudDownload className="w-3.5 h-3.5" />
+                              Instalar APK no Android TV
+                            </button>
+                          ) : (
+                            <a
+                              href={updateInfo.latest.apkUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-xs font-semibold hover:bg-emerald-500/30"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Baixar APK Android TV ({updateInfo.latest.tag})
+                            </a>
+                          )}
+                        </div>
+                      )}
                       {updateInfo.error && (
                         <p className="text-[11px] text-rose-300">{updateInfo.error}</p>
                       )}
                     </div>
                   )}
 
-                  {selfUpdateEnabled && (
-                    <button
-                      type="button"
-                      onClick={handleApplyUpdate}
-                      disabled={updateApplying}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-semibold transition disabled:opacity-50"
-                    >
-                      {updateApplying ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CloudDownload className="w-3.5 h-3.5" />
-                      )}
-                      Sincronizar & Compilar do GitHub
-                    </button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {selfUpdateEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleApplyUpdate}
+                        disabled={updateApplying}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-semibold transition disabled:opacity-50"
+                      >
+                        {updateApplying ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CloudDownload className="w-3.5 h-3.5" />
+                        )}
+                        Atualizar do GitHub agora
+                      </button>
+                    )}
+
+                    {isAndroidTv && (
+                      <button
+                        type="button"
+                        onClick={() => window.AndroidTvBridge?.openHomeLauncherSettings?.()}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-medium transition"
+                      >
+                        <Tv className="w-3.5 h-3.5" />
+                        Definir como Launcher Padrão da TV
+                      </button>
+                    )}
+                  </div>
                   {updateFeedback && (
                     <p className="text-[11px] text-sky-300">{updateFeedback}</p>
                   )}

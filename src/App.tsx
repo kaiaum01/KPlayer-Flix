@@ -43,6 +43,7 @@ import { TitleDetailModal } from './components/TitleDetailModal';
 import { SearchModal } from './components/SearchModal';
 import { SettingsDrawer, type SettingsSectionId } from './components/SettingsDrawer';
 import { QuickModals, type QuickModalKind } from './components/QuickModals';
+import { moveSpatialFocus } from './utils/tvDpadNav';
 
 function rowKey(row: AddonRow): string {
   return `${row.manifest}|${row.type}|${row.catalogId}`;
@@ -107,6 +108,7 @@ export default function App() {
   const [availableUpdate, setAvailableUpdate] = useState<{
     tag: string;
     releaseUrl: string;
+    apkUrl?: string | null;
   } | null>(null);
 
   // Backdrop & Trailer preview states
@@ -134,28 +136,36 @@ export default function App() {
     }
   }, [settings.typeTabs, settings.liveTv, activeTab]);
 
-  // Background check for GitHub releases
+  // Background & periodic auto-check for updates from own GitHub repository
   useEffect(() => {
     let active = true;
-    fetch('/api/update/check')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (
-          active &&
-          data?.updateAvailable &&
-          data?.latest?.tag &&
-          typeof data?.latest?.releaseUrl === 'string' &&
-          data.latest.releaseUrl.startsWith('https://github.com/')
-        ) {
-          setAvailableUpdate({
-            tag: data.latest.tag,
-            releaseUrl: data.latest.releaseUrl,
-          });
-        }
-      })
-      .catch(() => {});
+    const runCheck = () => {
+      const bridgeRepo = window.AndroidTvBridge?.getGithubRepo?.() || '';
+      const qs = bridgeRepo ? `?repo=${encodeURIComponent(bridgeRepo)}` : '';
+      fetch(`/api/update/check${qs}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (
+            active &&
+            data?.updateAvailable &&
+            data?.latest?.tag &&
+            typeof data?.latest?.releaseUrl === 'string' &&
+            data.latest.releaseUrl.startsWith('https://github.com/')
+          ) {
+            setAvailableUpdate({
+              tag: data.latest.tag,
+              releaseUrl: data.latest.releaseUrl,
+              apkUrl: data.latest.apkUrl || null,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    runCheck();
+    const timer = window.setInterval(runCheck, 30 * 60 * 1000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -505,15 +515,28 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || (e.key === 'Backspace' && !typing)) {
         if (detailTitle) setDetailTitle(null);
         else if (searchOpen) setSearchOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (quickModal) setQuickModal(null);
         else if (launchBannerApp) setLaunchBannerApp(null);
+        else if (activeTab !== 'home') setActiveTab('home');
         return;
       }
       if (typing) return;
+
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        if (moveSpatialFocus(e.key)) {
+          e.preventDefault();
+        }
+        return;
+      }
 
       if (e.key === '/') {
         e.preventDefault();
@@ -729,15 +752,27 @@ export default function App() {
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={availableUpdate.releaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#080C12] font-semibold hover:bg-white/90"
-              >
-                Ver release
-                <ExternalLink className="w-3 h-3" />
-              </a>
+              {availableUpdate.apkUrl && window.AndroidTvBridge?.isAndroidTv?.() ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.AndroidTvBridge?.downloadAndInstallApk?.(availableUpdate.apkUrl!)
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-400 text-[#080C12] font-semibold hover:bg-emerald-300"
+                >
+                  Instalar APK {availableUpdate.tag}
+                </button>
+              ) : (
+                <a
+                  href={availableUpdate.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#080C12] font-semibold hover:bg-white/90"
+                >
+                  Ver release
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => openSettingsAt('about')}

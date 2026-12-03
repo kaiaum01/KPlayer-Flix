@@ -377,65 +377,6 @@ async function ensureQrAccessToken(): Promise<QrSession | null> {
   return qrSession;
 }
 
-// --- Optional Tuya Cloud OpenAPI fallback (only if env vars configured) ---
-let openApiToken: { token: string; expiresAt: number } | null = null;
-
-function hasOpenApiEnv(): boolean {
-  return Boolean(process.env.TUYA_ACCESS_ID && process.env.TUYA_ACCESS_SECRET);
-}
-
-function getOpenApiHost(): string {
-  const reg = (process.env.TUYA_REGION || 'us').toLowerCase();
-  return (REGION_HOSTS[reg] || REGION_HOSTS.us).open;
-}
-
-async function openApiRequest(method: string, pathWithQuery: string, body?: unknown): Promise<any> {
-  const accessId = process.env.TUYA_ACCESS_ID || '';
-  const secret = process.env.TUYA_ACCESS_SECRET || '';
-  const host = getOpenApiHost();
-
-  const getToken = async (): Promise<string> => {
-    if (openApiToken && Date.now() < openApiToken.expiresAt) return openApiToken.token;
-    const t = String(Date.now());
-    const contentHash = sha256Hex('');
-    const signStr = `${accessId}${t}GET\n${contentHash}\n\n/v1.0/token?grant_type=1`;
-    const sign = hmacSha256Upper(secret, signStr);
-    const res = await fetch(`${host}/v1.0/token?grant_type=1`, {
-      headers: { client_id: accessId, sign, t, sign_method: 'HMAC-SHA256' },
-    });
-    const json = await res.json();
-    if (!json?.success || !json?.result?.access_token) {
-      throw new Error(json?.msg || 'Tuya OpenAPI auth failed');
-    }
-    openApiToken = {
-      token: json.result.access_token,
-      expiresAt: Date.now() + (Number(json.result.expire_time || 7200) - 120) * 1000,
-    };
-    return openApiToken.token;
-  };
-
-  const token = await getToken();
-  const t = String(Date.now());
-  const bodyStr = body ? JSON.stringify(body) : '';
-  const contentHash = sha256Hex(bodyStr);
-  const signStr = `${accessId}${token}${t}${method.toUpperCase()}\n${contentHash}\n\n${pathWithQuery}`;
-  const sign = hmacSha256Upper(secret, signStr);
-
-  const res = await fetch(`${host}${pathWithQuery}`, {
-    method,
-    headers: {
-      client_id: accessId,
-      access_token: token,
-      sign,
-      t,
-      sign_method: 'HMAC-SHA256',
-      'Content-Type': 'application/json',
-    },
-    body: bodyStr || undefined,
-  });
-  return await res.json();
-}
-
 // --- Local LAN UDP Scan (ports 6666 / 6667) ---
 const TUYA_UDP_KEY = crypto.createHash('md5').update('yGAdlopoPVldABfn').digest();
 
@@ -507,10 +448,10 @@ export async function scanTuyaLan(durationMs = 2500): Promise<TuyaDevice[]> {
 export function getTuyaStatus() {
   return {
     qrConnected: Boolean(qrSession),
-    openApiConfigured: hasOpenApiEnv(),
-    region: (process.env.TUYA_REGION || 'us').toLowerCase(),
+    openApiConfigured: false,
+    region: 'auto',
     lanCount: lanDevices.size,
-    uid: qrSession?.uid || process.env.TUYA_UID || null,
+    uid: qrSession?.uid || null,
     appSchema: qrSession?.appSchema || 'smartlife',
   };
 }
@@ -519,7 +460,7 @@ export async function listTuyaDevices(): Promise<TuyaDevice[]> {
   const results: TuyaDevice[] = [];
   const seen = new Set<string>();
 
-  // 1. Smart Life / Tuya Smart QR Session
+  // 1. Smart Life / Tuya Smart QR Session (configured inside the app)
   const session = await ensureQrAccessToken();
   if (session) {
     try {
@@ -551,31 +492,11 @@ export async function listTuyaDevices(): Promise<TuyaDevice[]> {
         }
       }
     } catch {
-      // Fall through to OpenAPI / LAN
+      // Fall through to LAN
     }
   }
 
-  // 2. Optional Tuya OpenAPI
-  if (results.length === 0 && hasOpenApiEnv() && process.env.TUYA_UID) {
-    try {
-      const devRes = await openApiRequest(
-        'GET',
-        `/v1.0/users/${encodeURIComponent(process.env.TUYA_UID)}/devices`
-      );
-      const list: any[] = Array.isArray(devRes?.result) ? devRes.result : [];
-      for (const d of list) {
-        const norm = normalizeDevice(d, 'openapi');
-        if (!seen.has(norm.id)) {
-          seen.add(norm.id);
-          results.push(norm);
-        }
-      }
-    } catch {
-      // Ignore OpenAPI error
-    }
-  }
-
-  // 3. Discovered LAN Devices
+  // 2. Discovered LAN Devices
   for (const d of lanDevices.values()) {
     if (!seen.has(d.id)) {
       seen.add(d.id);
@@ -597,9 +518,6 @@ export async function getDeviceSpec(deviceId: string): Promise<any> {
       session.accessToken
     );
   }
-  if (hasOpenApiEnv()) {
-    return openApiRequest('GET', `/v1.0/iot-03/devices/${encodeURIComponent(deviceId)}/specification`);
-  }
   return { result: { functions: [{ code: 'switch_1', type: 'Boolean' }] } };
 }
 
@@ -618,15 +536,7 @@ export async function sendDeviceCommands(
     );
     return { ok: Boolean(res?.success), result: res, error: res?.msg };
   }
-  if (hasOpenApiEnv()) {
-    const res = await openApiRequest(
-      'POST',
-      `/v1.0/iot-03/devices/${encodeURIComponent(deviceId)}/commands`,
-      { commands }
-    );
-    return { ok: Boolean(res?.success), result: res, error: res?.msg };
-  }
-  return { ok: false, error: 'Conecte sua conta Smart Life / Tuya Smart via QR Code primeiro.' };
+  return { ok: false, error: 'Conecte sua conta Smart Life / Tuya Smart via QR Code dentro do app primeiro.' };
 }
 
 export async function bulkPowerDevices(
