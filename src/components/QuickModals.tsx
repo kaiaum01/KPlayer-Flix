@@ -15,11 +15,11 @@ interface QuickModalsProps {
 }
 
 const INPUT_SOURCES = [
-  { id: 'flix', label: 'Flix Launcher Home', detail: 'Active · 4K HDR 60Hz' },
-  { id: 'hdmi1', label: 'HDMI 1 · Gaming Console', detail: 'VRR · ALLM Ready' },
-  { id: 'hdmi2', label: 'HDMI 2 · Soundbar (eARC)', detail: 'Dolby Atmos Pass-through' },
-  { id: 'hdmi3', label: 'HDMI 3 · Apple TV / Shield', detail: 'Standby' },
-  { id: 'cast', label: 'Google Cast Receiver', detail: 'Ready on local network' },
+  { id: 'flix', label: 'Tela Inicial Flix Launcher', detail: 'Ativo · 4K HDR 60Hz' },
+  { id: 'hdmi1', label: 'HDMI 1 · Videogame', detail: 'VRR · Modo Jogo pronto' },
+  { id: 'hdmi2', label: 'HDMI 2 · Soundbar (eARC)', detail: 'Passagem Dolby Atmos' },
+  { id: 'hdmi3', label: 'HDMI 3 · Apple TV / TV Box', detail: 'Em espera' },
+  { id: 'cast', label: 'Receptor Google Cast', detail: 'Pronto na rede local' },
 ];
 
 export const QuickModals: React.FC<QuickModalsProps> = ({
@@ -47,13 +47,13 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
         style={{ backgroundColor: 'rgba(14, 20, 28, 0.96)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* WHO'S WATCHING / PROFILE PICKER */}
+        {/* QUEM ESTÁ ASSISTINDO / PERFIS */}
         {activeModal === 'profiles' && (
           <div>
             <div className="flex items-center justify-between mb-5">
               <div>
-                <h2 className="text-lg font-semibold text-white">Who’s watching?</h2>
-                <p className="text-xs text-white/55">Pick a profile or customise your avatar</p>
+                <h2 className="text-lg font-semibold text-white">Quem está assistindo?</h2>
+                <p className="text-xs text-white/55">Escolha um perfil ou personalize seu avatar</p>
               </div>
               <button
                 type="button"
@@ -98,7 +98,7 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
                   onClick={() => setEditingAvatars(true)}
                   className="w-full py-2 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-medium text-white transition"
                 >
-                  Change avatar for {activeProfile.name}
+                  Trocar avatar de {activeProfile.name}
                 </button>
               </>
             ) : (
@@ -116,7 +116,7 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
                         activeProfile.avatar === src ? 'ring-2 ring-white' : 'opacity-85 hover:opacity-100'
                       }`}
                     >
-                      <img src={src} alt="Avatar choice" className="w-full h-full object-cover" />
+                      <img src={src} alt="Opção de avatar" className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -125,20 +125,20 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
                   onClick={() => setEditingAvatars(false)}
                   className="w-full py-2 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-medium text-white"
                 >
-                  Back to profiles
+                  Voltar aos perfis
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* TV INPUTS */}
+        {/* ENTRADAS DA TV */}
         {activeModal === 'inputs' && (
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <Tv className="w-5 h-5 text-sky-300" />
-                <h2 className="text-lg font-semibold text-white">Inputs</h2>
+                <h2 className="text-lg font-semibold text-white">Entradas da TV</h2>
               </div>
               <button
                 type="button"
@@ -176,13 +176,13 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
           </div>
         )}
 
-        {/* NETWORK */}
+        {/* REDE */}
         {activeModal === 'network' && (
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <Wifi className="w-5 h-5 text-emerald-300" />
-                <h2 className="text-lg font-semibold text-white">Network</h2>
+                <h2 className="text-lg font-semibold text-white">Rede</h2>
               </div>
               <button
                 type="button"
@@ -195,11 +195,11 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
             <div className="space-y-3 text-sm">
               <div className="p-4 rounded-2xl bg-white/6 border border-white/10 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-white">Connection</p>
+                  <p className="font-semibold text-white">Conexão</p>
                   <p className="text-xs text-white/60 mt-0.5">
                     {typeof navigator !== 'undefined' && navigator.onLine
-                      ? 'Online · Connected to Cinemeta, Open-Meteo & Aerial feeds'
-                      : 'Offline · Showing cached content'}
+                      ? 'Online · Conectado ao catálogo IPTV, Cinemeta, Clima e Vídeos Aéreos'
+                      : 'Offline · Exibindo conteúdo em cache'}
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-semibold">
@@ -207,21 +207,21 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
                 </span>
               </div>
               <div className="p-4 rounded-2xl bg-white/6 border border-white/10 text-xs text-white/70 space-y-1">
-                <p className="font-semibold text-white text-sm mb-1">Privacy</p>
-                <p>Flix Launcher has no ads, no analytics, and no telemetry.</p>
-                <p>Requests go only to the services you enable: Cinemeta/addons, Open-Meteo, Bing archive, Aerial Views, and YouTube trailers.</p>
+                <p className="font-semibold text-white text-sm mb-1">Privacidade</p>
+                <p>O Flix Launcher não tem anúncios, rastreamento nem telemetria.</p>
+                <p>As requisições vão apenas para os serviços ativos: IPTV, Cinemeta/addons, Open-Meteo, papéis de parede e trailers do YouTube.</p>
               </div>
             </div>
           </div>
         )}
 
-        {/* SYSTEM & REMOTE SHORTCUTS */}
+        {/* ATALHOS DO CONTROLE E TECLADO */}
         {activeModal === 'system' && (
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <Keyboard className="w-5 h-5 text-sky-300" />
-                <h2 className="text-lg font-semibold text-white">Remote & Keyboard Shortcuts</h2>
+                <h2 className="text-lg font-semibold text-white">Atalhos do Controle e Teclado</h2>
               </div>
               <button
                 type="button"
@@ -233,12 +233,12 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
             </div>
             <div className="space-y-2 text-xs">
               {[
-                ['1 – 9', 'Alternar abas (Início, Filmes, Séries, TV, Rádio, Esportes, Notícias, Smart, Apps)'],
-                ['/', 'Busca global de títulos e apps'],
+                ['1 – 9', 'Alternar abas (Início, Filmes, Séries, TV, Rádio, Esportes, Notícias, Casa Smart, Apps)'],
+                ['/', 'Busca global de filmes, séries e apps'],
                 ['S', 'Abrir Configurações do Flix Launcher'],
                 ['F', 'Entrar no Modo Paisagem (Descanso de tela)'],
                 ['Botão direito', 'Opções extras em apps, pôsteres ou canais'],
-                ['Esc', 'Fechar janelas ou sair do Modo Paisagem'],
+                ['Esc / Voltar', 'Fechar janelas ou sair do Modo Paisagem'],
               ].map(([key, desc]) => (
                 <div
                   key={key}
@@ -253,7 +253,7 @@ export const QuickModals: React.FC<QuickModalsProps> = ({
             </div>
             <div className="mt-4 flex items-center gap-2 text-[11px] text-white/50">
               <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-              <span>Flix Launcher v0.0.1 · Integrado com recursos KPlayer TV e auto-update GitHub.</span>
+              <span>Flix Launcher v0.0.2 · 100% PT-BR com verificação no catálogo IPTV e auto-update GitHub.</span>
             </div>
           </div>
         )}
