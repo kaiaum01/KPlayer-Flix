@@ -2,11 +2,12 @@
   "repo": "kaiaum01/KPlayer-Flix",
   "version": "0.0.1",
   "tag": "v0.0.1",
-  "commit": "1087796d2f13",
+  "commit": "b0cdfa2c39a2",
   "name": "Flix Launcher v0.0.1",
-  "publishedAt": "2026-12-02T05:03:19.740Z",
+  "publishedAt": "2026-12-03T03:21:01.390Z",
   "notes": "Release v0.0.1: Launcher cinematográfico Flix com TV ao Vivo Saimo (IPTV + EPG XMLTV), catálogo VOD Filmes/Séries (Dub/Leg), Casa Inteligente Tuya/Smart Life via QR Code, Rádio Online, Placar de Futebol ao Vivo, Notícias automáticas, Clima 7 dias e auto-update integrado ao próprio repositório GitHub.",
   "minNodeVersion": "20.0.0",
   "releaseUrl": "https://github.com/kaiaum01/KPlayer-Flix/releases/tag/v0.0.1",
-  "downloadUrl": "https://github.com/kaiaum01/KPlayer-Flix/releases/download/v0.0.1/flix-launcher-v0.0.1.tar.gz"
+  "downloadUrl": "https://github.com/kaiaum01/KPlayer-Flix/releases/download/v0.0.1/flix-launcher-v0.0.1.tar.gz",
+  "apkUrl": "https://github.com/kaiaum01/KPlayer-Flix/releases/download/v0.0.1/FlixLauncher-TV-v0.0.1.apk"
 }
