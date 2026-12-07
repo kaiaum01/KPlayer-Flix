@@ -135,7 +135,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release (Web + Android TV APK)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Flix Launcher ${{ steps.meta.outputs.tag }}

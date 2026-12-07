@@ -118,7 +118,7 @@ jobs:
 
       - name: Auto-Publish GitHub Release (Web + Android TV APK)
         if: steps.sync.outputs.needs_release == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.sync.outputs.tag }}
           name: Flix Launcher ${{ steps.sync.outputs.tag }}
